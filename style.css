@@ -1,0 +1,60 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 30px;
+  background: teal;
+  color: navy;
+  font-family: "Comic Sans MS", "Trebuchet MS", cursive;
+}
+
+main {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 22px;
+  background: silver;
+  border: 5px ridge white;
+}
+
+h1 {
+  color: fuchsia;
+  text-align: center;
+  text-shadow: 2px 2px yellow;
+}
+
+label,
+input,
+button {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+}
+
+input {
+  padding: 8px;
+  background: white;
+  border: 3px inset silver;
+  font: inherit;
+}
+
+button {
+  padding: 10px;
+  background: silver;
+  border: 4px outset white;
+  color: navy;
+  font: bold 16px "Comic Sans MS", cursive;
+  cursor: pointer;
+}
+
+button:active {
+  border-style: inset;
+}
+
+#results {
+  margin-top: 20px;
+  padding: 12px;
+  background: lightyellow;
+  border: 4px inset silver;
+}
