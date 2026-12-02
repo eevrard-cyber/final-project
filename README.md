@@ -68,6 +68,8 @@ Older meals remain readable and gain a tracker only when explicitly saved with v
 
 ## Groups & Trips: groups, members and expenses
 
+The group overview puts totals, member counts, current balances and suggested transfers first. **Add Expense**, **Add Member** and **Import Meal** open their respective forms; closing a form retains unsaved inputs and all financial safeguards. A successful expense save returns to the overview. Expense rows show title, date, payers and amount, newest dates first; expand a row for the complete breakdown. Member management, recorded reimbursement history and settlement explanations are expandable. **Group options** contains group creation, the sample and reload; it opens automatically when recovery requires a reload. All historical records remain accessible.
+
 1. Open **Groups & Trips**, then create a named group with one accounting currency (USD, EUR, CAD, GBP or TWD). Groups save in this browser, separately from saved meals.
 2. Add members. Each receives a stable group-member ID; names do not determine identity. Deactivating a member keeps their history and outstanding balance, while excluding them from new expenses.
 3. Enter an expense title and date. For even or percentage splits, enter the amount before tip. For itemized splits, enter each item's full price and select who shared it. Include taxes in the amount or item prices.
@@ -96,7 +98,7 @@ Expense correction/removal reconciliation is covered by calculation and persiste
 ## Import saved meals into a group
 
 1. Open an existing group and add its members. Save or clear any unsaved group member/expense details.
-2. Under **Import a saved meal**, choose **Load saved meals**, then select a calculated meal with complete restaurant payments. Its original currency must match the group's accounting currency; display currency does not change this requirement.
+2. Choose **Import Meal**, then **Load saved meals**, and select a calculated meal with complete restaurant payments. Its original currency must match the group's accounting currency; display currency does not change this requirement.
 3. Explicitly map every meal participant to a different active group member. Names never determine identity. Add missing members before mapping.
 4. Choose **Preview import**. Review the destination, total including tip, restaurant contributions, participant shares, and completed reimbursements with their original timestamps.
 5. Check the ownership confirmation and choose **Confirm import**. The group now owns reimbursement tracking. Open the original meal in History to view it; its reimbursement controls are read-only and show the source snapshot, not live group progress.

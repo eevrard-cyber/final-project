@@ -418,6 +418,62 @@ const paidButton = p => p.$('#group-settlement [data-group-transfer]');
 const undoButton = p => p.$('#group-settlement [data-group-undo]');
 function savedExpense(p) { prepare(p); p.submit('#group-expense-form'); p.$('#group-expense-save').click(); }
 
+test('group action sections disclose inputs without discarding drafts or lifting payment safeguards', () => {
+  const p = expensePage(); savedExpense(p);
+  p.$('[data-group-close="group-member-editor"]').click();
+  for (const id of ['group-expense-editor', 'group-member-editor', 'group-import-editor']) assert.equal(p.$(`#${id}`).hidden, true);
+  const button = p.$('[data-group-editor="group-expense-editor"]'); button.click();
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  assert.equal(p.window.document.activeElement.id, 'group-expense-title');
+  p.fill('#group-expense-title', 'Unfinished coffee');
+  const raw = p.window.localStorage.getItem(groupKey);
+  p.$('[data-group-close="group-expense-editor"]').click();
+  assert.equal(button.getAttribute('aria-expanded'), 'false');
+  assert.equal(p.$('#group-expense-editor').hidden, true);
+  assert.equal(p.$('#group-draft-hint').hidden, false);
+  assert.equal(paidButton(p).disabled, true);
+  p.$('[data-group-editor="group-import-editor"]').click();
+  assert.match(p.$('#group-import-status').textContent, /unsaved/);
+  assert.equal(p.$('#group-import-confirm').disabled, true);
+  button.click(); assert.equal(p.$('#group-expense-title').value, 'Unfinished coffee');
+  assert.equal(p.window.localStorage.getItem(groupKey), raw);
+  p.dom.window.close();
+});
+
+test('overview prioritizes balances and recent expense summaries retain payer details without storage changes', () => {
+  const p = expensePage(); savedExpense(p);
+  prepare(p, { amount: '40', payers: [[0, '10'], [1, '30']] }); p.fill('#group-expense-title', 'Latest lunch');
+  p.fill('#group-expense-date', '2026-12-03'); p.submit('#group-expense-form'); p.$('#group-expense-save').click();
+  assert.match(p.$('#group-overview').textContent, /2 expenses.*100.00 USD.*3 members/);
+  assert.match(p.$('#group-settlement-summary').textContent, /transfers to settle/);
+  assert.ok(p.$('#group-settlement').compareDocumentPosition(p.$('#group-expenses')) & p.window.Node.DOCUMENT_POSITION_FOLLOWING);
+  const first = p.$('#group-expenses details'), raw = p.window.localStorage.getItem(groupKey);
+  assert.equal(first.open, false);
+  assert.match(first.querySelector('summary').textContent, /Latest lunch.*2026-12-03.*Paid by Alice, Bob.*40.00 USD/);
+  first.open = true;
+  assert.match(first.textContent, /PayersAlice: \$10.00 USDBob: \$30.00 USD/);
+  assert.match(first.textContent, /Participants and shares/);
+  assert.equal(p.window.localStorage.getItem(groupKey), raw);
+  p.dom.window.close();
+});
+
+test('history and settlement notes stay accessible and disclosure preserves Paid and Undo behavior', () => {
+  const p = expensePage(); savedExpense(p); paidButton(p).click();
+  assert.equal(p.$('[data-group-history]').open, false);
+  assert.equal(p.$('[data-group-settlement-notes]').open, false);
+  const raw = p.window.localStorage.getItem(groupKey);
+  p.$('[data-group-history]').open = true; p.$('[data-group-settlement-notes]').open = true;
+  assert.match(p.$('[data-group-history]').textContent, /Completed:.*Undo/);
+  assert.match(p.$('[data-group-settlement-notes]').textContent, /Plan for saved group revision/);
+  assert.equal(p.window.localStorage.getItem(groupKey), raw);
+  undoButton(p).click();
+  assert.equal(p.$('[data-group-history]').open, true);
+  assert.equal(p.$('[data-group-settlement-notes]').open, true);
+  assert.match(p.$('[data-group-history]').textContent, /Undone:/);
+  assert.match(p.$('#group-settlement').textContent, /Outstanding reimbursements: \$60.00 USD/);
+  p.dom.window.close();
+});
+
 test('group balances and suggestions reflect only saved expenses and sum to zero', () => {
   const p = expensePage(); prepare(p); p.submit('#group-expense-form');
   assert.equal(p.$('#group-settlement').textContent.includes('Outstanding reimbursements: $0.00 USD'), true);

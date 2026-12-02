@@ -20,6 +20,7 @@ function createGroupsApp() {
       try { GroupStorage.read(); } catch { storageBroken = true; }
     }
     $('#group-error').textContent = error.message + (stale || storageBroken ? ' Use Reload saved groups before continuing.' : '');
+    if (stale || storageBroken) $('#group-options').open = true;
     $('#group-error').hidden = false; availability();
   }
   function editorSnapshot() {
@@ -28,11 +29,32 @@ function createGroupsApp() {
   const expenseDirty = () => Boolean(current) && editorSnapshot() !== cleanEditor;
   const draftDirty = () => expenseDirty() || Boolean($('#group-member-name').value);
   const allowReplace = () => !draftDirty() || confirm('Replace the unsaved group member or expense details?');
+  // Disclosure only: closing a section retains its inputs and existing guards.
+  function showEditor(id, open = true) {
+    $(`#${id}`).hidden = !open;
+    $(`[data-group-editor="${id}"]`).setAttribute('aria-expanded', String(open));
+    if (open) $(`#${id}`).querySelector('input:not([disabled]), select:not([disabled])')?.focus();
+    updateDraftHint();
+  }
+  function updateDraftHint() {
+    const closedDrafts = [];
+    if (expenseDirty() && $('#group-expense-editor').hidden) closedDrafts.push('Add Expense');
+    if ($('#group-member-name').value && $('#group-member-editor').hidden) closedDrafts.push('Add Member');
+    $('#group-draft-hint').hidden = !closedDrafts.length;
+    $('#group-draft-hint').textContent = `Unsaved details in ${closedDrafts.join(' and ')}. Reopen to continue; closing a section does not clear it.`;
+  }
+  all('[data-group-editor]').forEach(button => { button.onclick = () => {
+    const id = button.dataset.groupEditor; showEditor(id, $(`#${id}`).hidden);
+  }; });
+  all('[data-group-close]').forEach(button => { button.onclick = () => {
+    const id = button.dataset.groupClose; showEditor(id, false); $(`[data-group-editor="${id}"]`).focus();
+  }; });
   function availability() {
     const blocked = !current || stale || storageBroken;
     const active = current?.data.members.some(member => member.active);
     $('#group-create').disabled = storageBroken;
     $('#group-demo').disabled = storageBroken;
+    updateDraftHint();
     $('#group-member-add').disabled = blocked;
     $('#group-member-name').disabled = blocked;
     all('[data-deactivate-member]').forEach(button => { button.disabled = blocked; });
@@ -136,16 +158,18 @@ function createGroupsApp() {
         all('[data-group-contribution]').find(field => field.dataset.groupContribution === payer.dataset.groupPayer).value = '13.80';
         syncEditor(); clearPreview();
         message('Sample ready: Coffee stop is $12 plus 15% tip ($13.80). Choose Preview expense, then Save expense. Existing sample records are preserved.');
-        $('#group-expense-preview').focus();
+        showEditor('group-expense-editor'); $('#group-expense-preview').focus();
       } else message('Sample group opened. Add an active member to enter another expense. Existing records are preserved.');
     } catch (error) { report(error); }
   };
   function selectRecord(record, keepMemberName = false) {
+    if (current?.id !== record?.id) all('[data-group-editor]').forEach(button => showEditor(button.dataset.groupEditor, false));
     current = record; stale = storageBroken = false;
     settlementPlan = record ? GroupSettlement.create(record) : null;
     view.renderSelected(current, current ? GroupCalculations.summarize(current.data).totalExpenseCents : 0);
     view.renderGroups(records, current?.id); resetEditor(keepMemberName);
     importUI?.reset();
+    if (current) $('#group-options').open = false;
   }
   function committed(record, keepMemberName = false) {
     const index = records.findIndex(item => item.id === record.id);
@@ -196,7 +220,7 @@ function createGroupsApp() {
       const data = { id: `group-${crypto.randomUUID()}`, name, currency: $('#group-currency').value, members: [], expenses: [], reimbursements: [] };
       const saved = GroupStorage.save(data, undefined, null);
       committed(saved); event.currentTarget.reset(); $('#group-create-details').open = false;
-      message('Group created and saved in this browser. Add your members.'); $('#group-member-name').focus();
+      message('Group created and saved in this browser. Add your members.'); showEditor('group-member-editor');
     } catch (error) { report(error); }
   });
   $('#group-open-form').addEventListener('submit', event => {
@@ -266,7 +290,8 @@ function createGroupsApp() {
       writable();
       if (!preview || preview.snapshot !== editorSnapshot() || preview.revision !== current.revision) throw new Error('Preview the current expense before saving.');
       const data = structuredClone(current.data); data.expenses.push(preview.expense);
-      committed(GroupStorage.save(data, undefined, current), true); message('Expense saved in this browser.'); $('#group-expense-title').focus();
+      committed(GroupStorage.save(data, undefined, current), true); message('Expense saved in this browser.');
+      showEditor('group-expense-editor', false); $('[data-group-editor="group-expense-editor"]').focus();
     } catch (error) { report(error); }
   };
   $('#group-expense-clear').onclick = () => { if (!expenseDirty() || confirm('Clear this unsaved expense?')) { resetEditor(true); message('Expense cleared.'); } };

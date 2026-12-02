@@ -321,16 +321,18 @@
       </section>
       <section id="groups-panel" hidden>
         <h2>Groups &amp; Trips</h2>
-        <p>Keep shared expenses together. Groups are saved in this browser only. Each group uses one accounting currency.</p>
-        <div class="actions"><button id="group-demo" type="button">Try a sample</button></div>
-        <p class="muted">Opens a separate sample group with saved expenses and fills in a valid expense to preview. Your existing groups stay saved.</p>
+        <p class="muted">Shared expenses, one currency. Saved in this browser.</p>
         <p id="group-status" role="status" aria-live="polite"></p>
         <p id="group-error" class="error" role="alert" hidden></p>
         <form id="group-open-form">
           <label for="group-select">Saved groups</label>
           <select id="group-select"><option value="">No saved groups yet</option></select>
-          <div class="actions"><button type="submit" id="group-open">Open group</button><button type="button" id="groups-reload">Reload saved groups</button></div>
+          <button type="submit" id="group-open">Open group</button>
         </form>
+        <details id="group-options" class="group-secondary">
+          <summary>Group options</summary>
+          <div class="actions"><button type="button" id="groups-reload">Reload saved groups</button><button id="group-demo" type="button">Try a sample</button></div>
+          <p class="muted">The sample opens a separate group and a ready-to-preview expense. Your saved groups stay saved.</p>
         <details class="group-card" id="group-create-details" open>
           <summary>Create a group</summary>
           <form id="group-create-form">
@@ -343,11 +345,19 @@
             <button id="group-create" type="submit">Create group</button>
           </form>
         </details>
+        </details>
         <div id="group-workspace" hidden>
           <h3 id="group-heading"></h3>
           <p id="group-overview"></p>
-          <section class="group-card" aria-label="Import saved meal">
-            <h3>Import a saved meal</h3>
+          <p id="group-settlement-summary" class="group-key-status"></p>
+          <div class="actions group-primary-actions" aria-label="Group actions">
+            <button type="button" data-group-editor="group-expense-editor" aria-controls="group-expense-editor" aria-expanded="false">Add Expense</button>
+            <button type="button" data-group-editor="group-member-editor" aria-controls="group-member-editor" aria-expanded="false">Add Member</button>
+            <button type="button" data-group-editor="group-import-editor" aria-controls="group-import-editor" aria-expanded="false">Import Meal</button>
+          </div>
+          <p id="group-draft-hint" class="muted" hidden></p>
+          <section id="group-import-editor" class="group-card group-editor" aria-label="Import saved meal" hidden>
+            <div class="group-section-heading"><h3>Import a saved meal</h3><button type="button" data-group-close="group-import-editor">Close import</button></div>
             <p>Import a fixed snapshot into this group, using its accounting currency. Explicitly map each participant to a different active member. After confirmation, only the group can track its reimbursements; the original meal remains accessible and read-only for reimbursements.</p>
             <label for="group-import-meal">Saved, calculated meal</label>
             <select id="group-import-meal"></select>
@@ -359,17 +369,20 @@
             <button type="button" id="group-import-confirm">Confirm import</button>
             <p id="group-import-status" role="status"></p>
           </section>
-          <section class="group-card" aria-label="Group members">
-            <h3>Members</h3>
-            <p class="muted">Only active members can join new expenses. Deactivating someone preserves their history and outstanding balance.</p>
-            <ul id="group-members"></ul>
+          <section id="group-member-editor" class="group-card group-editor" aria-label="Group members" hidden>
+            <div class="group-section-heading"><h3>Add a member</h3><button type="button" data-group-close="group-member-editor">Close members</button></div>
             <form id="group-member-form">
               <label for="group-member-name">Member name</label><input id="group-member-name" maxlength="60" required>
               <button type="submit" id="group-member-add">Add member</button>
             </form>
+            <details id="group-member-list" class="group-secondary">
+              <summary>View and manage members</summary>
+              <p class="muted">Only active members can join new expenses. Deactivating someone preserves their history and outstanding balance.</p>
+              <ul id="group-members"></ul>
+            </details>
           </section>
-          <section class="group-card" aria-label="New group expense">
-            <h3>Add an expense</h3>
+          <section id="group-expense-editor" class="group-card group-editor" aria-label="New group expense" hidden>
+            <div class="group-section-heading"><h3>Add an expense</h3><button type="button" data-group-close="group-expense-editor">Close expense</button></div>
             <p id="group-expense-help" class="muted"></p>
             <form id="group-expense-form">
               <fieldset id="group-expense-fields">
@@ -389,8 +402,8 @@
             <section id="group-expense-summary" aria-label="Expense preview" hidden></section>
             <div class="actions"><button id="group-expense-save" type="button" disabled>Save expense</button><button id="group-expense-clear" type="button">Clear expense</button></div>
           </section>
-          <section class="group-card" aria-label="Saved group expenses"><h3>Expenses</h3><div id="group-expenses"></div></section>
-          <section class="group-card" aria-label="Group settlement"><h3 id="group-settlement-heading" tabindex="-1">Group settlement</h3><div id="group-settlement"></div></section>
+          <section class="group-section" aria-label="Group settlement"><h3 id="group-settlement-heading" tabindex="-1">Balances &amp; settlement</h3><div id="group-settlement"></div></section>
+          <section class="group-section" aria-label="Saved group expenses"><h3>Recent expenses</h3><div id="group-expenses"></div></section>
         </div>
       </section>
       <section id="help-panel" hidden>
