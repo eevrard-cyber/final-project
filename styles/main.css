@@ -204,3 +204,76 @@ hr { border: 0; border-top: 1px solid #cbb99e; margin: 20px 0; }
 @media (max-width: 800px) {
   .workspace { grid-row: 1; }
 }
+
+/* Reimbursements extend the existing results panel and palette. */
+#reimbursement-tracker { margin-top: 20px; border-top: 1px solid #cbb99e; overflow-wrap: anywhere; }
+.settlement-status { font-weight: bold; }
+.settlement-totals { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.settlement-totals dd { margin: 0; text-align: right; }
+.reimbursement-list, .participant-statuses { padding-left: 20px; }
+.reimbursement-row { margin: 12px 0; }
+.reimbursement-row button { display: block; margin: 8px 0; padding: 8px 12px; border: 2px solid #3d3028; border-radius: 6px; background: #d2a34a; color: #3d3028; font: inherit; cursor: pointer; }
+.reimbursement-row button:hover { background: #e0b95f; }
+.reimbursement-row small { display: block; }
+#settlement-lock, .settlement-message { padding: 12px; border-left: 3px solid #d2a34a; background: #f5eddf; }
+
+/* Groups reuse the existing cards, controls and responsive workspace. */
+.group-card { margin: 20px 0; padding: 12px; border: 1px solid #cbb99e; border-radius: 6px; }
+.group-card > summary, .group-card details > summary { cursor: pointer; }
+.group-card form { margin-top: 12px; }
+.group-member-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 8px 0; }
+.group-member-row button, .group-card > button { padding: 8px 12px; border: 2px solid #3d3028; border-radius: 6px; background: #d2a34a; color: #3d3028; font: inherit; cursor: pointer; }
+.group-member-row button:hover, .group-card > button:hover { background: #e0b95f; }
+.group-editor-row { display: grid; gap: 8px; margin: 12px 0; }
+#group-expense-fields { display: grid; gap: 8px; }
+#group-amount-field, .group-percent-field { display: grid; gap: 8px; }
+#groups-panel, #group-expense-summary { overflow-wrap: anywhere; }
+#group-expense-summary { margin-top: 16px; padding: 12px; border-left: 3px solid #d2a34a; background: #f5eddf; }
+.group-balances { padding-left: 20px; }
+.group-balances li { margin: 8px 0; }
+.group-reimbursement-history > li { padding: 12px; border: 1px solid #cbb99e; border-radius: 6px; background: #f5eddf; }
+#group-settlement { overflow-wrap: anywhere; }
+
+/* Group disclosure and spacing; single-meal controls keep their existing styles. */
+#groups-panel > h2 { margin-bottom: 8px; }
+#groups-panel > .muted { margin-top: 0; }
+#group-open-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: end; }
+#group-open-form label { grid-column: 1 / -1; }
+#group-open-form select, #group-open-form button { margin: 0; }
+#group-heading { margin: 28px 0 8px; font-size: 1.6rem; }
+#group-overview { margin: 8px 0; line-height: 1.6; }
+.group-key-status { margin: 8px 0 20px; font-weight: bold; color: #a64f35; }
+.group-primary-actions { margin-bottom: 24px; }
+.group-section { margin: 28px 0; padding-top: 20px; border-top: 1px solid #cbb99e; }
+.group-section > h3 { margin: 0 0 16px; }
+#groups-panel .group-editor { padding: 20px 0; border: 0; border-top: 1px solid #cbb99e; border-bottom: 1px solid #cbb99e; border-radius: 0; }
+.group-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.group-section-heading h3 { margin: 0; }
+#groups-panel .group-section-heading button { background: transparent; border: 0; text-decoration: underline; color: #3d3028; font: inherit; padding: 8px 0; cursor: pointer; }
+.group-secondary { margin: 16px 0; }
+.group-secondary > summary { cursor: pointer; padding: 8px 0; }
+#groups-panel .group-balances { list-style: none; padding: 0; }
+.group-balances li, .group-expense-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+#groups-panel .group-balances li { margin: 0; padding: 10px 0; }
+.group-amount { font-variant-numeric: tabular-nums; text-align: right; }
+.group-balances .group-amount { display: grid; grid-template-columns: minmax(0, 1fr) 18ch; gap: 12px; }
+.group-balance-meaning { text-align: left; font-weight: normal; }
+#group-expenses .history-card { margin: 0; padding: 14px 0; border: 0; border-bottom: 1px solid #cbb99e; border-radius: 0; }
+.group-expense-line { cursor: pointer; }
+.group-expense-line > span { min-width: 0; }
+.group-expense-line > span > strong::before { content: '▸ '; color: #a64f35; }
+details[open] > .group-expense-line > span > strong::before { content: '▾ '; }
+.group-expense-meta { display: block; margin: 6px 0 0; font-size: 0.9em; line-height: 1.5; }
+#groups-panel .group-suggestions .reimbursement-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
+#groups-panel .group-suggestions button { flex-shrink: 0; margin: 0; }
+#groups-panel .group-reimbursement-history > li { padding: 12px 0; border: 0; border-bottom: 1px solid #cbb99e; border-radius: 0; background: transparent; }
+#group-status:empty, #group-import-status:empty { display: none; }
+#group-status { font-size: 0.9em; line-height: 1.5; }
+@media (max-width: 600px) {
+  #group-open-form { grid-template-columns: minmax(0, 1fr); }
+  .group-balances li, .group-expense-line { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .group-amount { text-align: left; }
+  .group-balances .group-amount { grid-template-columns: auto auto; gap: 4px; }
+  .group-primary-actions button { flex: 1 1 auto; }
+  #groups-panel .group-suggestions .reimbursement-row { flex-wrap: wrap; }
+}

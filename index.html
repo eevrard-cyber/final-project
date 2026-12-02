@@ -6,13 +6,22 @@
   <title>Bill Splitter</title>
   <link rel="stylesheet" href="styles/main.css">
   <script src="src/calculator.js" defer></script>
+  <script src="src/settlement.js" defer></script>
+  <script src="src/groups.js" defer></script>
+  <script src="src/group-settlement.js" defer></script>
+  <script src="src/group-import.js" defer></script>
+  <script src="src/group-storage.js" defer></script>
   <script src="src/items.js" defer></script>
   <script src="src/people.js" defer></script>
   <script src="src/storage.js" defer></script>
   <script src="src/rates.js" defer></script>
   <script src="src/history.js" defer></script>
   <script src="src/poetry.js" defer></script>
+  <script src="src/settlement-view.js" defer></script>
   <script src="src/app.js" defer></script>
+  <script src="src/group-view.js" defer></script>
+  <script src="src/group-import-ui.js" defer></script>
+  <script src="src/group-app.js" defer></script>
 </head>
 <body>
   <main class="window">
@@ -21,6 +30,7 @@
         <button type="button" data-panel="calculator-panel">Calculator</button>
         <button type="button" data-panel="text-panel">Text</button>
         <button type="button" data-panel="history-panel">History</button>
+        <button type="button" data-panel="groups-panel">Groups &amp; Trips</button>
         <button type="button" data-panel="help-panel">How to use</button>
       </nav>
     </header>
@@ -137,6 +147,8 @@
           <h2>RESULTS</h2>
           <p>Enter your bill details to calculate a split.</p>
         </section>
+        <p id="settlement-lock" class="muted" hidden>Financial details are locked because reimbursements have been recorded. Undo those reimbursements only if they were marked Paid by mistake. For a different meal, start a new meal.</p>
+        <section id="reimbursement-tracker" aria-label="Reimbursement tracker" hidden></section>
         <div class="actions"><button id="save-draft" type="button">Save draft</button><button id="save-meal" type="button" disabled>Save meal</button><button id="copy-summary" type="button" disabled>Copy summary</button></div>
         <p id="action-status" role="status"></p>
         <textarea id="copy-fallback" aria-label="Summary to copy manually" readonly hidden></textarea>
@@ -306,6 +318,93 @@
         <h2>Saved meals</h2>
         <p>Saved on this browser only. Open a meal to edit it; saving again updates that record.</p>
         <div id="history-list"></div>
+      </section>
+      <section id="groups-panel" hidden>
+        <h2>Groups &amp; Trips</h2>
+        <p class="muted">Shared expenses, one currency. Saved in this browser.</p>
+        <p id="group-status" role="status" aria-live="polite"></p>
+        <p id="group-error" class="error" role="alert" hidden></p>
+        <form id="group-open-form">
+          <label for="group-select">Saved groups</label>
+          <select id="group-select"><option value="">No saved groups yet</option></select>
+          <button type="submit" id="group-open">Open group</button>
+        </form>
+        <details id="group-options" class="group-secondary">
+          <summary>Group options</summary>
+          <div class="actions"><button type="button" id="groups-reload">Reload saved groups</button><button id="group-demo" type="button">Try a sample</button></div>
+          <p class="muted">The sample opens a separate group and a ready-to-preview expense. Your saved groups stay saved.</p>
+        <details class="group-card" id="group-create-details" open>
+          <summary>Create a group</summary>
+          <form id="group-create-form">
+            <label for="group-name">Group name</label>
+            <input id="group-name" maxlength="100" required placeholder="Japan trip">
+            <label for="group-currency">Accounting currency</label>
+            <select id="group-currency" required>
+              <option value="USD">USD ($)</option><option value="EUR">EUR (€)</option><option value="CAD">CAD (CA$)</option><option value="GBP">GBP (£)</option><option value="TWD">TWD (NT$)</option>
+            </select>
+            <button id="group-create" type="submit">Create group</button>
+          </form>
+        </details>
+        </details>
+        <div id="group-workspace" hidden>
+          <h3 id="group-heading"></h3>
+          <p id="group-overview"></p>
+          <p id="group-settlement-summary" class="group-key-status"></p>
+          <div class="actions group-primary-actions" aria-label="Group actions">
+            <button type="button" data-group-editor="group-expense-editor" aria-controls="group-expense-editor" aria-expanded="false">Add Expense</button>
+            <button type="button" data-group-editor="group-member-editor" aria-controls="group-member-editor" aria-expanded="false">Add Member</button>
+            <button type="button" data-group-editor="group-import-editor" aria-controls="group-import-editor" aria-expanded="false">Import Meal</button>
+          </div>
+          <p id="group-draft-hint" class="muted" hidden></p>
+          <section id="group-import-editor" class="group-card group-editor" aria-label="Import saved meal" hidden>
+            <div class="group-section-heading"><h3>Import a saved meal</h3><button type="button" data-group-close="group-import-editor">Close import</button></div>
+            <p>Import a fixed snapshot into this group, using its accounting currency. Explicitly map each participant to a different active member. After confirmation, only the group can track its reimbursements; the original meal remains accessible and read-only for reimbursements.</p>
+            <label for="group-import-meal">Saved, calculated meal</label>
+            <select id="group-import-meal"></select>
+            <button type="button" id="group-import-load">Load saved meals</button>
+            <div id="group-import-mapping"></div>
+            <button type="button" id="group-import-preview">Preview import</button>
+            <div id="group-import-summary" aria-live="polite"></div>
+            <label class="check-label"><input type="checkbox" id="group-import-agree"> I confirm this snapshot import and transfer reimbursement tracking to this group.</label>
+            <button type="button" id="group-import-confirm">Confirm import</button>
+            <p id="group-import-status" role="status"></p>
+          </section>
+          <section id="group-member-editor" class="group-card group-editor" aria-label="Group members" hidden>
+            <div class="group-section-heading"><h3>Add a member</h3><button type="button" data-group-close="group-member-editor">Close members</button></div>
+            <form id="group-member-form">
+              <label for="group-member-name">Member name</label><input id="group-member-name" maxlength="60" required>
+              <button type="submit" id="group-member-add">Add member</button>
+            </form>
+            <details id="group-member-list" class="group-secondary">
+              <summary>View and manage members</summary>
+              <p class="muted">Only active members can join new expenses. Deactivating someone preserves their history and outstanding balance.</p>
+              <ul id="group-members"></ul>
+            </details>
+          </section>
+          <section id="group-expense-editor" class="group-card group-editor" aria-label="New group expense" hidden>
+            <div class="group-section-heading"><h3>Add an expense</h3><button type="button" data-group-close="group-expense-editor">Close expense</button></div>
+            <p id="group-expense-help" class="muted"></p>
+            <form id="group-expense-form">
+              <fieldset id="group-expense-fields">
+                <legend>Expense details</legend>
+                <label for="group-expense-title">Expense title</label><input id="group-expense-title" maxlength="100" required placeholder="Dinner or train tickets">
+                <label for="group-expense-date">Expense date</label><input id="group-expense-date" type="date" min="0001-01-01" max="9999-12-31" required>
+                <label for="group-expense-mode">Split method</label>
+                <select id="group-expense-mode"><option value="equal">Split evenly</option><option value="custom">Custom percentages</option><option value="items">Split by items</option></select>
+                <div id="group-amount-field"><label for="group-expense-amount">Amount before tip (group currency)</label><input id="group-expense-amount" type="number" min="0" step="0.01" required></div>
+                <label for="group-expense-tip">Tip percentage (%)</label><input id="group-expense-tip" type="number" min="0" step="0.01" value="0" required>
+                <fieldset><legend>Who shares this expense?</legend><p class="muted">Choose participants independently from the people who paid. Custom percentages include tip and must total 100%.</p><div id="group-participants"></div></fieldset>
+                <fieldset><legend>Who paid?</legend><p class="muted">Select one or more payers and enter their contributions, including tip. Contributions must equal the expense total.</p><div id="group-payers"></div></fieldset>
+                <fieldset id="group-items-fields" hidden disabled><legend>Expense items</legend><p class="muted">Enter each item's full price. Shared items divide evenly; tip follows each person's share.</p><div id="group-item-rows"></div><button type="button" id="group-item-add">Add item</button></fieldset>
+                <button id="group-expense-preview" type="submit">Preview expense</button>
+              </fieldset>
+            </form>
+            <section id="group-expense-summary" aria-label="Expense preview" hidden></section>
+            <div class="actions"><button id="group-expense-save" type="button" disabled>Save expense</button><button id="group-expense-clear" type="button">Clear expense</button></div>
+          </section>
+          <section class="group-section" aria-label="Group settlement"><h3 id="group-settlement-heading" tabindex="-1">Balances &amp; settlement</h3><div id="group-settlement"></div></section>
+          <section class="group-section" aria-label="Saved group expenses"><h3>Recent expenses</h3><div id="group-expenses"></div></section>
+        </div>
       </section>
       <section id="help-panel" hidden>
         <h2>A fair split, in a few steps</h2>

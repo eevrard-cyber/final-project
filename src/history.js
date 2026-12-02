@@ -19,9 +19,10 @@ function createHistoryView({ list, storage, totalLabel, canOpen, onOpen, onDelet
         };
         const remove = document.createElement('button'); remove.textContent = 'Delete'; remove.className = 'secondary';
         remove.onclick = () => {
-          if (!confirm(`Delete "${record.data.title || 'Shared meal'}" from this browser?`)) return;
-          try { storage.remove(record.id); onDelete(record.id); renderHistory(); }
-          catch { detail.textContent = 'Could not delete this meal. Browser storage may be unavailable.'; }
+          const warning = record.settlement ? ' Its reimbursement records will also be deleted.' : '';
+          if (!confirm(`Delete "${record.data.title || 'Shared meal'}" from this browser?${warning}`)) return;
+          try { storage.remove(record.id, undefined, record); onDelete(record.id); renderHistory(); }
+          catch (error) { detail.textContent = `Could not delete this meal: ${error.message}`; }
         };
         card.append(heading, detail, open, remove); list.append(card);
       }
