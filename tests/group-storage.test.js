@@ -354,7 +354,7 @@ test('the storage module loads as ordered classic scripts and reopens data in a 
   const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), mem = memory();
   function context() {
     const result = vm.createContext({ structuredClone, localStorage: mem, inputJSON: JSON.stringify(group()) });
-    for (const name of ['calculator', 'groups', 'group-storage']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', `${name}.js`), 'utf8'), result);
+    for (const name of ['calculator', 'groups', 'group-settlement', 'group-storage']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', `${name}.js`), 'utf8'), result);
     return result;
   }
   vm.runInContext('GroupStorage.save(JSON.parse(inputJSON), undefined, null)', context());

@@ -1,6 +1,7 @@
 // Separate, versioned group documents. No UI, meal imports, or ownership changes.
 const GroupStorage = (() => {
   const calculations = typeof module !== 'undefined' ? require('./groups.js') : GroupCalculations;
+  const settlement = typeof module !== 'undefined' ? require('./group-settlement.js') : GroupSettlement;
   const key = 'split-the-cost.groups.v1';
   const version = 1;
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -45,6 +46,7 @@ const GroupStorage = (() => {
   function validateData(data) {
     try {
       calculations.summarize(data);
+      settlement.validateReferences(data);
       // Accounting uses stored cent allocations. If editing inputs are present,
       // verify that they reproduce those allocations before preserving them.
       const context = { ...data, members: data.members.map(member => ({ ...member, active: true })), expenses: [], reimbursements: [] };
@@ -71,6 +73,7 @@ const GroupStorage = (() => {
         !Number.isSafeInteger(record.revision) || record.revision < 1 || !timestamp(record.createdAt) || !timestamp(record.updatedAt) ||
         !object(record.data) || record.id !== record.data.id) invalid('Invalid group record metadata.');
     validateData(record.data);
+    try { settlement.validateReferences(record.data, record.revision); } catch (error) { invalid(error.message); }
   }
   function validateDocument(document) {
     if (!object(document)) invalid('Expected a versioned group document.');
@@ -159,6 +162,12 @@ const GroupStorage = (() => {
     catch (error) { fail('GROUP_STORAGE_WRITE_FAILED', `Could not save groups: ${error.message} Previously saved data has not been changed.`); }
     return record;
   }
-  return { key, version, read, get, save };
+  function confirmTransfer(record, plan, transferId, storage) {
+    return save(settlement.complete(record, plan, transferId), storage, record);
+  }
+  function undoReimbursement(record, paymentId, storage) {
+    return save(settlement.undo(record, paymentId), storage, record);
+  }
+  return { key, version, read, get, save, confirmTransfer, undoReimbursement };
 })();
 if (typeof module !== 'undefined') module.exports = GroupStorage;
