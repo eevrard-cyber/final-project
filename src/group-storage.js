@@ -50,6 +50,13 @@ const GroupStorage = (() => {
       const context = { ...data, members: data.members.map(member => ({ ...member, active: true })), expenses: [], reimbursements: [] };
       const rows = values => canonical(values.slice().sort((a, b) => a.memberId.localeCompare(b.memberId)));
       for (const expense of data.expenses) {
+        // Older normalized records have no expense date. New dates are calendar
+        // dates (not UTC timestamps) so reopening never shifts them a day.
+        if (Object.hasOwn(expense, 'date') && (typeof expense.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(expense.date) ||
+            expense.date < '0001-01-01' || !Number.isFinite(Date.parse(`${expense.date}T00:00:00.000Z`)) ||
+            new Date(`${expense.date}T00:00:00.000Z`).toISOString().slice(0, 10) !== expense.date)) {
+          throw new Error('Enter a valid expense date.');
+        }
         if (!Object.hasOwn(expense, 'calculation')) continue;
         const rebuilt = calculations.calculateExpense(context, expense.calculation);
         if (rebuilt.id !== expense.id || rebuilt.title !== expense.title || rebuilt.currency !== expense.currency || rebuilt.totalCents !== expense.totalCents ||

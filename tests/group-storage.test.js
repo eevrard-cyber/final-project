@@ -363,3 +363,15 @@ test('the storage module loads as ordered classic scripts and reopens data in a 
   assert.equal(vm.runInContext('GroupCalculations.summarize(GroupStorage.get("trip").data).outstandingCents', fresh), 5000);
   assert.equal(mem.writes.length, 1);
 });
+
+test('optional expense dates validate real calendar dates and preserve legacy records without dates', () => {
+  const { mem, record } = fixture();
+  assert.equal(storage.get('trip', mem).data.expenses[0].date, undefined);
+  for (const date of ['2026-02-30', '2026-13-01', '2026-02-29', '0000-01-01', '', null, '12/02/2026', '2026-12-02T00:00:00.000Z']) {
+    const data = structuredClone(record.data); data.expenses[0].date = date;
+    unchanged(mem, () => storage.save(data, mem, record), 'GROUP_INVALID_DATA');
+  }
+  const data = structuredClone(record.data); data.expenses[0].date = '2028-02-29';
+  storage.save(data, mem, record);
+  assert.equal(storage.get('trip', mem).data.expenses[0].date, '2028-02-29');
+});

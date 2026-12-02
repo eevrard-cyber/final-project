@@ -1,0 +1,309 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { JSDOM } = require('jsdom');
+const root = path.join(__dirname, '..'), groupKey = 'split-the-cost.groups.v1', mealKey = 'split-the-cost.meals.v1';
+function page(initial = {}) {
+  const dom = new JSDOM(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), { url: 'http://localhost:8000', runScripts: 'outside-only' });
+  const { window } = dom; window.structuredClone = structuredClone; window.confirm = () => true;
+  for (const [key, value] of Object.entries(initial)) window.localStorage.setItem(key, value);
+  const scripts = [...window.document.querySelectorAll('script[src]')].map(script => fs.readFileSync(path.join(root, script.getAttribute('src')), 'utf8'));
+  window.eval(scripts.join('\n'));
+  const $ = selector => window.document.querySelector(selector);
+  const fill = (selector, value) => { $(selector).value = value; $(selector).dispatchEvent(new window.Event('input', { bubbles: true })); };
+  const submit = selector => $(selector).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  const saved = () => JSON.parse(window.localStorage.getItem(groupKey)).groups;
+  function create(name = 'Trip', currency = 'USD') {
+    $('[data-panel="groups-panel"]').click(); fill('#group-name', name); fill('#group-currency', currency); submit('#group-create-form');
+    return saved().find(record => record.data.name === name);
+  }
+  function member(name) { fill('#group-member-name', name); submit('#group-member-form'); return saved().find(record => record.id === $('#group-select').value).data.members.at(-1); }
+  function checkbox(selector, checked) { if ($(selector).checked !== checked) $(selector).click(); }
+  return { dom, window, $, fill, submit, saved, create, member, checkbox };
+}
+
+test('Groups navigation preserves the single-meal draft, tracker and original page layout', () => {
+  const { dom, window, $, create, member } = page();
+  $('#demo-meal').click(); $('#save-meal').click(); $('[data-transfer-id]').click();
+  const before = window.localStorage.getItem(mealKey), status = $('#editing-status').textContent;
+  create(); member('Alice');
+  assert.equal($('.sidebar').hidden, true); assert.equal($('.tags').hidden, true);
+  assert.equal($('#groups-panel').hidden, false);
+  $('[data-panel="text-panel"]').click(); assert.equal($('#text-panel').hidden, false);
+  $('[data-panel="calculator-panel"]').click();
+  assert.equal($('.sidebar').hidden, false); assert.equal($('.tags').hidden, false);
+  assert.equal($('#editing-status').textContent, status);
+  assert.equal($('#person-0').value, 'Hank'); assert.equal($('[data-transfer-id]').textContent, 'Undo');
+  assert.equal(window.localStorage.getItem(mealKey), before);
+  dom.window.close();
+});
+
+test('group creation persists a name and one currency and reopens after a refresh', () => {
+  const { dom, window, $, create, saved } = page();
+  const record = create('Japan trip', 'TWD');
+  assert.ok(record.id.startsWith('group-')); assert.equal(record.data.currency, 'TWD');
+  assert.equal($('#group-heading').textContent, 'Japan trip');
+  assert.match($('#group-overview').textContent, /0 expenses.*0.00 TWD/);
+  assert.equal($('#group-expense-fields').disabled, true);
+  assert.match($('#group-expense-help').textContent, /Add an active member/);
+  assert.equal(saved().length, 1);
+  const fresh = page({ [groupKey]: window.localStorage.getItem(groupKey) });
+  fresh.$('[data-panel="groups-panel"]').click(); fresh.submit('#group-open-form');
+  assert.equal(fresh.$('#group-heading').textContent, 'Japan trip');
+  assert.equal(fresh.saved()[0].id, record.id);
+  fresh.dom.window.close(); dom.window.close();
+});
+
+test('empty names and unsupported currencies do not create groups or change saved records', () => {
+  const { dom, window, $, create, fill, submit } = page();
+  create(); const before = window.localStorage.getItem(groupKey);
+  fill('#group-name', '   '); submit('#group-create-form');
+  assert.match($('#group-error').textContent, /group name/);
+  const option = window.document.createElement('option'); option.value = 'XYZ'; option.textContent = 'Unsupported'; $('#group-currency').append(option);
+  fill('#group-name', 'Other'); fill('#group-currency', 'XYZ'); submit('#group-create-form');
+  assert.equal(window.localStorage.getItem(groupKey), before);
+  assert.equal($('#group-error').hidden, false);
+  dom.window.close();
+});
+
+test('members receive stable independent IDs and deactivation preserves them', () => {
+  const { dom, window, $, create, member, saved } = page();
+  create(); const alice = member('Alex'), bob = member('Alex');
+  assert.ok(alice.id.startsWith('group-member-')); assert.notEqual(alice.id, bob.id);
+  assert.match($('#group-members').textContent, /Alex \(Member 1\)/);
+  $(`[data-deactivate-member="${alice.id}"]`).click();
+  const data = saved()[0].data;
+  assert.equal(data.members.length, 2); assert.equal(data.members[0].active, false);
+  assert.equal(data.members[0].id, alice.id);
+  assert.match($('#group-members').textContent, /inactive/);
+  assert.equal($(`[data-group-participant="${alice.id}"]`), null);
+  assert.equal($(`[data-group-payer="${alice.id}"]`), null);
+  assert.ok($(`[data-group-participant="${bob.id}"]`));
+  window.confirm = () => false; $(`[data-deactivate-member="${bob.id}"]`).click();
+  assert.equal(saved()[0].data.members[1].active, true);
+  dom.window.close();
+});
+
+test('group and member names render as text and cannot inject HTML', () => {
+  const { dom, $, create, member, saved } = page();
+  create('<img src=x onerror=alert(1)>'); member('<b>Alice</b>');
+  assert.equal($('#groups-panel img'), null); assert.equal($('#groups-panel b'), null);
+  assert.equal(saved()[0].data.members[0].name, '<b>Alice</b>');
+  dom.window.close();
+});
+
+test('group switching keeps records independent and asks before replacing an expense draft', () => {
+  const { dom, window, $, create, member, fill, submit, saved } = page();
+  const first = create('First'); member('Alice');
+  const second = create('Second'); member('Bob');
+  fill('#group-expense-title', 'Unfinished'); fill('#group-select', first.id);
+  window.confirm = () => false; submit('#group-open-form');
+  assert.equal($('#group-heading').textContent, 'Second'); assert.equal($('#group-select').value, second.id);
+  assert.equal($('#group-expense-title').value, 'Unfinished');
+  window.confirm = () => true; fill('#group-select', first.id); submit('#group-open-form');
+  assert.equal($('#group-heading').textContent, 'First'); assert.equal($('#group-expense-title').value, '');
+  assert.equal(saved().find(record => record.id === first.id).data.members[0].name, 'Alice');
+  assert.equal(saved().find(record => record.id === second.id).data.members[0].name, 'Bob');
+  dom.window.close();
+});
+
+function expensePage(currency = 'USD') {
+  const p = page(); p.create('Trip', currency); p.members = ['Alice', 'Bob', 'Cara'].map(p.member); return p;
+}
+function prepare(p, { amount = '60', tip = '0', participants = [0, 1], payers = [[2, amount]], mode = 'equal' } = {}) {
+  p.fill('#group-expense-title', 'Dinner'); p.fill('#group-expense-date', '2026-12-02');
+  p.fill('#group-expense-amount', amount); p.fill('#group-expense-tip', tip); p.fill('#group-expense-mode', mode);
+  p.members.forEach((member, index) => {
+    p.checkbox(`[data-group-participant="${member.id}"]`, participants.includes(index));
+    const payment = payers.find(([payer]) => payer === index);
+    p.checkbox(`[data-group-payer="${member.id}"]`, Boolean(payment));
+    if (payment) p.fill(`[data-group-contribution="${member.id}"]`, payment[1]);
+  });
+}
+
+test('expense preview and save support independent participant subsets and multiple payers', () => {
+  const p = expensePage(), { dom, $, saved, submit } = p;
+  prepare(p, { tip: '10', payers: [[0, '26'], [2, '40']] });
+  submit('#group-expense-form');
+  assert.equal($('#group-error').hidden, true, $('#group-error').textContent);
+  assert.equal(saved()[0].data.expenses.length, 0);
+  assert.match($('#group-expense-summary').textContent, /2026-12-02.*66.00 USD/);
+  assert.match($('#group-expense-summary').textContent, /PayersAlice: \$26.00 USDCara: \$40.00 USD/);
+  assert.match($('#group-expense-summary').textContent, /Participants.*Alice: \$33.00 USDBob: \$33.00 USD/);
+  assert.equal($('#group-expense-save').disabled, false);
+  $('#group-expense-save').click();
+  const expense = saved()[0].data.expenses[0];
+  assert.equal(expense.date, '2026-12-02'); assert.equal(expense.totalCents, 6600);
+  assert.deepEqual(expense.allocations.map(row => row.memberId), p.members.slice(0, 2).map(member => member.id));
+  assert.deepEqual(expense.payments.map(row => row.memberId), [p.members[0].id, p.members[2].id]);
+  assert.equal($('#group-expense-summary').hidden, true); assert.equal($('#group-expense-save').disabled, true);
+  $('#group-expense-save').onclick(); assert.equal(saved()[0].data.expenses.length, 1);
+  assert.match($('#group-expenses').textContent, /Dinner.*2026-12-02.*66.00 USD/);
+  assert.match($('#group-overview').textContent, /1 expenses.*66.00 USD/);
+  assert.equal($('#groups-panel [data-transfer-id]'), null);
+  dom.window.close();
+});
+
+test('custom percentage preview rejects invalid totals and saves accurate shares including tip', () => {
+  const p = expensePage(), { dom, $, fill, submit, saved } = p;
+  prepare(p, { amount: '100', tip: '15', payers: [[2, '115']], mode: 'custom' });
+  fill(`[data-group-percent="${p.members[0].id}"]`, '60'); fill(`[data-group-percent="${p.members[1].id}"]`, '30');
+  submit('#group-expense-form'); assert.match($('#group-error').textContent, /100%/);
+  assert.equal($('#group-expense-save').disabled, true);
+  fill(`[data-group-percent="${p.members[1].id}"]`, '40'); submit('#group-expense-form');
+  assert.equal($('#group-error').hidden, true, $('#group-error').textContent);
+  $('#group-expense-save').click();
+  assert.deepEqual(saved()[0].data.expenses[0].allocations.map(row => row.cents), [6900, 4600]);
+  assert.deepEqual(saved()[0].data.expenses[0].calculation.percentages, [60, 40]);
+  dom.window.close();
+});
+
+test('itemized entry handles individual and shared items with proportional tip', () => {
+  const p = expensePage(), { dom, window, $, fill, submit, saved } = p;
+  prepare(p, { tip: '15', participants: [0, 1, 2], payers: [[0, '57.50']], mode: 'items' });
+  assert.equal($('#group-expense-amount').disabled, true);
+  function item(index, name, price, members) {
+    if (index) $('#group-item-add').click();
+    const row = [...$('#group-item-rows').children][index];
+    fill(`#${row.id}-name`, name); fill(`#${row.id}-price`, price);
+    for (const member of members) row.querySelector(`[data-group-item-participant="${p.members[member].id}"]`).click();
+  }
+  item(0, 'Pasta', '20', [0]); item(1, 'Pizza', '24', [1, 2]); item(2, 'Dessert', '6', [0, 1, 2]);
+  submit('#group-expense-form'); assert.equal($('#group-error').hidden, true, $('#group-error').textContent);
+  assert.match($('#group-expense-summary').textContent, /Pasta.*Pizza.*Dessert/);
+  $('#group-expense-save').click();
+  const expense = saved()[0].data.expenses[0];
+  assert.equal(expense.totalCents, 5750); assert.deepEqual(expense.allocations.map(row => row.cents), [2530, 1610, 1610]);
+  assert.equal(expense.calculation.items[1].name, 'Pizza');
+  const fresh = page({ [groupKey]: window.localStorage.getItem(groupKey) });
+  fresh.$('[data-panel="groups-panel"]').click(); fresh.submit('#group-open-form');
+  assert.match(fresh.$('#group-expenses').textContent, /Pasta.*Pizza.*Dessert/);
+  assert.match(fresh.$('#group-expenses').textContent, /2026-12-02/);
+  fresh.dom.window.close(); dom.window.close();
+});
+
+test('removing an expense participant keeps item references visible and requires an explicit correction', () => {
+  const p = expensePage(), { dom, $, fill, submit } = p;
+  prepare(p, { amount: '10', participants: [0, 1], payers: [[0, '10']], mode: 'items' });
+  const row = $('#group-item-rows').firstElementChild;
+  fill(`#${row.id}-price`, '10'); row.querySelector(`[data-group-item-participant="${p.members[1].id}"]`).click();
+  p.checkbox(`[data-group-participant="${p.members[1].id}"]`, false);
+  assert.match(row.textContent, /Bob — not selected for this expense/);
+  submit('#group-expense-form'); assert.match($('#group-error').textContent, /selected expense participants/);
+  row.querySelector(`[data-group-item-participant="${p.members[1].id}"]`).click();
+  row.querySelector(`[data-group-item-participant="${p.members[0].id}"]`).click();
+  submit('#group-expense-form'); assert.equal($('#group-expense-save').disabled, false);
+  dom.window.close();
+});
+
+test('any financial or date edit invalidates the preview; bypassing events cannot save stale details', () => {
+  const p = expensePage(), { dom, $, fill, submit, saved } = p;
+  prepare(p); submit('#group-expense-form');
+  fill('#group-expense-date', '2026-12-03');
+  assert.equal($('#group-expense-summary').hidden, true); assert.equal($('#group-expense-save').disabled, true);
+  $('#group-expense-save').onclick(); assert.equal(saved()[0].data.expenses.length, 0);
+  submit('#group-expense-form'); $('#group-expense-amount').value = '70';
+  $('#group-expense-save').onclick(); assert.match($('#group-error').textContent, /Preview the current expense/);
+  assert.equal(saved()[0].data.expenses.length, 0);
+  dom.window.close();
+});
+
+test('payer mismatch, no selected participants, invalid precision and missing dates cannot save', () => {
+  const p = expensePage(), { dom, $, fill, submit, saved } = p;
+  prepare(p, { payers: [[2, '59']] }); submit('#group-expense-form');
+  assert.match($('#group-error').textContent, /equal its total/);
+  fill(`[data-group-contribution="${p.members[2].id}"]`, '60');
+  for (const member of p.members) p.checkbox(`[data-group-participant="${member.id}"]`, false);
+  submit('#group-expense-form'); assert.match($('#group-error').textContent, /active group members/);
+  p.checkbox(`[data-group-participant="${p.members[0].id}"]`, true);
+  fill('#group-expense-amount', '60.001'); submit('#group-expense-form');
+  assert.equal($('#group-expense-save').disabled, true);
+  fill('#group-expense-amount', '60'); fill('#group-expense-date', ''); submit('#group-expense-form');
+  assert.equal($('#group-expense-save').disabled, true); assert.equal(saved()[0].data.expenses.length, 0);
+  dom.window.close();
+});
+
+test('inactive members remain in saved details and balances but are excluded from all new expense choices', () => {
+  const p = expensePage(), { dom, $, submit, saved } = p;
+  prepare(p); submit('#group-expense-form'); $('#group-expense-save').click();
+  $(`[data-deactivate-member="${p.members[0].id}"]`).click();
+  const data = saved()[0].data, summary = require('../src/groups.js').summarize(data);
+  assert.equal(summary.members.find(member => member.memberId === p.members[0].id).balanceCents, -3000);
+  assert.match($('#group-expenses').textContent, /Alice \(inactive\)/);
+  assert.equal($(`[data-group-participant="${p.members[0].id}"]`), null);
+  assert.equal($(`[data-group-payer="${p.members[0].id}"]`), null);
+  assert.equal($(`[data-group-item-participant="${p.members[0].id}"]`), null);
+  assert.equal(data.expenses.length, 1); assert.equal(data.expenses[0].allocations[0].memberId, p.members[0].id);
+  dom.window.close();
+});
+
+test('failed expense writes preserve editor, preview, existing data and allow retry', () => {
+  const p = expensePage(), { dom, window, $, submit, saved } = p;
+  prepare(p); submit('#group-expense-form');
+  const before = window.localStorage.getItem(groupKey), setItem = window.Storage.prototype.setItem;
+  window.Storage.prototype.setItem = () => { throw new Error('Quota exceeded'); };
+  $('#group-expense-save').click();
+  assert.equal(window.localStorage.getItem(groupKey), before); assert.equal($('#group-expense-title').value, 'Dinner');
+  assert.match($('#group-error').textContent, /Quota exceeded/); assert.equal($('#group-expense-save').disabled, false);
+  window.Storage.prototype.setItem = setItem; $('#group-expense-save').click();
+  assert.equal(saved()[0].data.expenses.length, 1); assert.equal($('#group-expense-title').value, '');
+  dom.window.close();
+});
+
+test('failed group and member writes preserve typed values and never show false success', () => {
+  const { dom, window, $, fill, submit, saved } = page();
+  $('[data-panel="groups-panel"]').click(); fill('#group-name', 'Trip');
+  const setItem = window.Storage.prototype.setItem;
+  window.Storage.prototype.setItem = () => { throw new Error('Quota exceeded'); };
+  submit('#group-create-form'); assert.equal($('#group-name').value, 'Trip'); assert.equal(window.localStorage.getItem(groupKey), null);
+  window.Storage.prototype.setItem = setItem; submit('#group-create-form');
+  const before = window.localStorage.getItem(groupKey); fill('#group-member-name', 'Alice');
+  window.Storage.prototype.setItem = () => { throw new Error('Quota exceeded'); };
+  submit('#group-member-form'); assert.equal($('#group-member-name').value, 'Alice'); assert.equal(window.localStorage.getItem(groupKey), before);
+  window.Storage.prototype.setItem = setItem; submit('#group-member-form'); assert.equal(saved()[0].data.members.length, 1);
+  dom.window.close();
+});
+
+test('stale expense saves cannot overwrite external changes and reload protects local drafts', () => {
+  const p = expensePage(), { dom, window, $, submit, saved } = p;
+  prepare(p); submit('#group-expense-form');
+  const external = JSON.parse(window.localStorage.getItem(groupKey)); external.groups[0].revision++; external.groups[0].data.name = 'External change';
+  const raw = JSON.stringify(external); window.localStorage.setItem(groupKey, raw);
+  $('#group-expense-save').click();
+  assert.match($('#group-error').textContent, /another tab/); assert.equal($('#group-expense-save').disabled, true);
+  assert.equal(window.localStorage.getItem(groupKey), raw); assert.equal($('#group-expense-title').value, 'Dinner');
+  window.confirm = () => false; $('#groups-reload').click(); assert.equal($('#group-heading').textContent, 'Trip');
+  window.confirm = () => true; $('#groups-reload').click();
+  assert.equal($('#group-heading').textContent, 'External change'); assert.equal($('#group-expense-title').value, '');
+  assert.equal(saved()[0].data.expenses.length, 0);
+  dom.window.close();
+});
+
+test('storage events suspend writes while malformed group storage never breaks the single-meal calculator', () => {
+  const p = expensePage(), { dom, window, $, fill, submit } = p;
+  prepare(p); submit('#group-expense-form');
+  window.localStorage.setItem(groupKey, '{broken'); window.dispatchEvent(new window.StorageEvent('storage', { key: groupKey }));
+  assert.equal($('#group-expense-save').disabled, true); assert.equal($('#group-member-add').disabled, true);
+  assert.match($('#group-error').textContent, /invalid/);
+  $('[data-panel="calculator-panel"]').click(); $('#demo-meal').click();
+  assert.match($('#results').textContent, /57.50/);
+  assert.equal(window.localStorage.getItem(groupKey), '{broken');
+  window.confirm = () => true; $('[data-panel="groups-panel"]').click(); $('#groups-reload').click();
+  assert.equal($('#group-create').disabled, true);
+  window.localStorage.setItem(groupKey, JSON.stringify({ version: 1, groups: [] })); $('#groups-reload').click();
+  assert.equal($('#group-create').disabled, false); assert.equal($('#group-workspace').hidden, true);
+  fill('#group-name', 'Recovered'); submit('#group-create-form'); assert.equal($('#group-heading').textContent, 'Recovered');
+  dom.window.close();
+});
+
+test('expense operations preserve a separately typed member name and unsaved fields warn before unload', () => {
+  const p = expensePage(), { dom, window, $, fill, submit } = p;
+  prepare(p); fill('#group-member-name', 'Not added yet'); submit('#group-expense-form');
+  $('#group-expense-save').click(); assert.equal($('#group-member-name').value, 'Not added yet');
+  prepare(p); $('#group-expense-clear').click(); assert.equal($('#group-member-name').value, 'Not added yet');
+  const event = new window.Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); assert.equal(event.defaultPrevented, true);
+  fill('#group-member-name', '');
+  const clean = new window.Event('beforeunload', { cancelable: true }); window.dispatchEvent(clean); assert.equal(clean.defaultPrevented, false);
+  dom.window.close();
+});
