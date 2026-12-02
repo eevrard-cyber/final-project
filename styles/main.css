@@ -204,3 +204,15 @@ hr { border: 0; border-top: 1px solid #cbb99e; margin: 20px 0; }
 @media (max-width: 800px) {
   .workspace { grid-row: 1; }
 }
+
+/* Reimbursements extend the existing results panel and palette. */
+#reimbursement-tracker { margin-top: 20px; border-top: 1px solid #cbb99e; overflow-wrap: anywhere; }
+.settlement-status { font-weight: bold; }
+.settlement-totals { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.settlement-totals dd { margin: 0; text-align: right; }
+.reimbursement-list, .participant-statuses { padding-left: 20px; }
+.reimbursement-row { margin: 12px 0; }
+.reimbursement-row button { display: block; margin: 8px 0; padding: 8px 12px; border: 2px solid #3d3028; border-radius: 6px; background: #d2a34a; color: #3d3028; font: inherit; cursor: pointer; }
+.reimbursement-row button:hover { background: #e0b95f; }
+.reimbursement-row small { display: block; }
+#settlement-lock, .settlement-message { padding: 12px; border-left: 3px solid #d2a34a; background: #f5eddf; }

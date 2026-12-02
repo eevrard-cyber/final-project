@@ -16,10 +16,77 @@ let summary = '';
 let latest = null;
 let cleanSnapshot = '';
 let mealGeneration = 0;
+let savedRecord = null;
+let currentPlan = null;
+let settlementError = '';
+let staleMeal = false;
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const money = (cents, currency) => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(cents / 100);
 const inputs = selector => [...document.querySelectorAll(selector)];
 function notice(text) { $('#action-status').textContent = text; }
+const settlementView = createSettlementView({ container: $('#reimbursement-tracker'), money, onUpdate: updateReimbursement });
+const financialControls = '#bill-amount, #bill-currency, #tip-percentage, #num-people, #split-mode, #track-payments, #percentage-inputs input, #payment-rows input, #payment-rows button, #item-rows [data-price], #item-rows input[type="checkbox"], #item-rows button, #add-item, #undo-item, #fill-percentages';
+function mealFinancialLocked() {
+  return Boolean(settlementError || staleMeal || (currentPlan && SettlementTracker.hasCompleted(currentPlan)));
+}
+function applyFinancialLock() {
+  const locked = mealFinancialLocked();
+  inputs(financialControls).forEach(control => {
+    if (!control.matches('[data-pay-all]') || locked) control.disabled = locked;
+  });
+  $('#bill-amount').disabled = locked || $('#split-mode').value === 'items';
+  $('#settlement-lock').hidden = !currentPlan || Boolean(settlementError) || !SettlementTracker.hasCompleted(currentPlan);
+  $('#save-draft').disabled = locked;
+  if (settlementError || staleMeal) $('#save-meal').disabled = $('#copy-summary').disabled = true;
+}
+function refreshSettlementUI() {
+  applyFinancialLock();
+  let message = settlementError || (staleMeal ? 'This meal changed in another tab. Reopen it from History before continuing.' : '');
+  if (!message && currentPlan) message = isDirty() ? 'Saved reimbursement plan. Save your changes before updating reimbursements.' : savedRecord?.draft ? 'Calculate and save this meal before updating reimbursements.' : '';
+  if (!message && !currentPlan && $('#track-payments').checked) {
+    try {
+      SettlementTracker.preview(snapshot());
+      message = 'Save this meal to track reimbursements.';
+    } catch (error) { message = `Settlement unavailable: ${error.message}`; }
+  }
+  settlementView({ plan: settlementError ? null : currentPlan, names: names(), message,
+    disabled: Boolean(message) || !savedRecord || isDirty() || !latest });
+}
+function updateReimbursement(id, paid) {
+  try {
+    if (!savedRecord || savedRecord.draft || !currentPlan || settlementError || staleMeal || isDirty() || !latest) throw new Error('Reopen or save this meal before updating reimbursements.');
+    SettlementTracker.assertMatches(currentPlan, snapshot());
+    const updated = MealStorage.updateTransfer(savedRecord, id, paid);
+    savedRecord = structuredClone(updated); currentPlan = savedRecord.settlement;
+    calculate();
+    inputs('[data-transfer-id]').find(button => button.dataset.transferId === id)?.focus();
+    notice(paid ? 'Reimbursement marked Paid and saved in this browser.' : 'Reimbursement undone and saved in this browser.');
+  } catch (error) {
+    if (error.code === 'STALE_MEAL') staleMeal = true;
+    refreshSettlementUI(); notice(`Could not update reimbursement: ${error.message}`);
+  }
+}
+// Guard events as well as disabled controls. Locks belong only to this saved meal.
+function restoreLockedFinancialFields() {
+  const data = savedRecord.data, current = snapshot();
+  restoring = true;
+  try {
+    for (const [selector, value] of Object.entries({ '#bill-amount': data.bill, '#bill-currency': data.currency, '#tip-percentage': data.tip, '#num-people': data.count, '#split-mode': data.mode })) $(selector).value = value;
+    peopleRows(data.people.map((person, i) => ({ ...person, name: current.people[i]?.name ?? person.name })));
+    restoreItems(data.items.map((item, i) => ({ ...item, name: current.items[i]?.name ?? item.name })));
+    $('#track-payments').checked = data.trackPayments;
+    syncMode();
+  } finally { restoring = false; }
+  updateEditingStatus(); if (hasCalculated) calculate();
+}
+for (const type of ['click', 'input', 'change']) form.addEventListener(type, event => {
+  if (restoring || !mealFinancialLocked()) return;
+  if (event.target.closest(financialControls)) {
+    event.preventDefault(); event.stopImmediatePropagation();
+    if (savedRecord && !settlementError && !staleMeal) restoreLockedFinancialFields();
+    notice('Financial details are locked for this saved meal.');
+  }
+}, true);
 function syncMode() {
   const mode = $('#split-mode').value;
   for (const [selector, active] of [['#custom-split', mode === 'custom'], ['#items-split', mode === 'items'], ['#payments-panel', $('#track-payments').checked]]) {
@@ -35,6 +102,7 @@ function syncMode() {
   $('#item-total').textContent = complete ? `Bill amount: ${money(Math.round(items.reduce((sum, item) => sum + item.amount, 0) * 100), $('#bill-currency').value)} (calculated from items)` : 'Bill amount is calculated from items. Enter every item price.';
   updateLabels();
   updatePayments();
+  applyFinancialLock();
 }
 // Shared calculation input keeps preview, payment helpers and results consistent.
 function calculationOptions(target) {
@@ -71,6 +139,7 @@ function isDirty() { return JSON.stringify(snapshot()) !== cleanSnapshot; }
 function updateEditingStatus() {
   $('#save-meal').textContent = currentId ? 'Update meal' : 'Save meal';
   $('#editing-status').textContent = `${currentId ? 'Editing saved meal' : 'New meal'}: ${$('#meal-title').value.trim() || 'Shared meal'}${isDirty() ? ' · Unsaved changes' : currentId ? ' · Saved' : ''}`;
+  refreshSettlementUI();
 }
 function markClean() { cleanSnapshot = JSON.stringify(snapshot()); updateEditingStatus(); }
 function historyTotal(record) {
@@ -100,14 +169,17 @@ function calculate(focusErrors = false) {
   $('#form-error').hidden = true;
   if ($('#split-mode').value === 'items' && !validateItems($('#num-people').valueAsNumber, focusErrors)) {
     $('#results').innerHTML = '<h2>RESULTS</h2><p>Check the highlighted meal item.</p>';
+    refreshSettlementUI();
     return;
   }
   if (!form.checkValidity()) {
     if (focusErrors) form.reportValidity();
     $('#results').innerHTML = '<h2>Your split</h2><p>Complete the bill details to see updated results.</p>';
+    refreshSettlementUI();
     return;
   }
   try {
+    if (currentPlan && SettlementTracker.hasCompleted(currentPlan)) SettlementTracker.assertMatches(currentPlan, snapshot());
     const options = calculationOptions(selectedCurrency);
     const result = computeCurrent(selectedCurrency);
     const original = computeCurrent(options.source);
@@ -129,6 +201,9 @@ function calculate(focusErrors = false) {
     if (paymentMessage) lines.push(`Settlement pending: ${paymentMessage}`);
     lines.push(`Display: ${selectedCurrency}. ${rateState.label}.`, 'Shares rounded to cents; allocated to match the total.');
     summary = lines.join('\n');
+    if (currentPlan && !settlementError && !staleMeal && currentPlan.financialSignature === SettlementTracker.signature(snapshot())) {
+      summary += '\n' + settlementView.summaryLines(currentPlan, friends).join('\n');
+    }
     latest = { total: original.totalCents, currency: options.source };
     $('#results').innerHTML = `<h2>RESULTS (${selectedCurrency})</h2>
       <p>Bill: ${money(result.billCents, selectedCurrency)}</p>
@@ -142,7 +217,7 @@ function calculate(focusErrors = false) {
     $('#form-error').textContent = error.message;
     $('#form-error').hidden = false;
     $('#results').innerHTML = '<h2>Your split</h2><p>Correct the details above to calculate.</p>';
-  }
+  } finally { refreshSettlementUI(); }
 }
 function snapshot() {
   return {
@@ -153,10 +228,16 @@ function snapshot() {
     rateState: structuredClone(rateState)
   };
 }
-function restore(data, id = null, draft = false) {
+function restore(data, id = null, draft = false, record = null) {
   if (!data || !Array.isArray(data.people) || !Array.isArray(data.items) || (!draft && (Number(data.count) < 1 || Number(data.count) > 100 || !Number.isInteger(Number(data.count)))) || (!draft && data.people.length !== Number(data.count)) || data.people.some(p => !p || typeof p.name !== 'string') || data.items.some(i => !i || typeof i.peopleText !== 'string') || !['equal', 'custom', 'items'].includes(data.mode) || !Object.hasOwn(usdPerUnit, data.currency) || !Object.hasOwn(usdPerUnit, data.selectedCurrency) || !data.rateState?.rates || !['USD', 'EUR', 'CAD', 'GBP'].every(code => Number.isFinite(data.rateState.rates[code]) && data.rateState.rates[code] > 0)) throw new Error('This saved meal cannot be opened: invalid data.');
   restoring = true;
   try {
+    savedRecord = record ? structuredClone(record) : null;
+    currentPlan = savedRecord?.settlement ?? null; settlementError = ''; staleMeal = false;
+    if (currentPlan) {
+      try { SettlementTracker.assertMatches(currentPlan, data); }
+      catch { settlementError = 'Reimbursement records are inconsistent. Tracking and saving are disabled; stored data has not been changed.'; }
+    }
     for (const [selector, value] of Object.entries({ '#meal-title': data.title, '#bill-amount': data.bill, '#bill-currency': data.currency, '#tip-percentage': data.tip, '#num-people': data.count, '#split-mode': data.mode })) $(selector).value = value;
     const enteredCount = $('#num-people').value;
     if (draft) $('#num-people').value = String(data.people.length || 1);
@@ -186,11 +267,16 @@ const renderHistory = createHistoryView({
   list: $('#history-list'), storage: MealStorage, totalLabel: historyTotal,
   canOpen: () => !isDirty() || confirm('Open this saved meal? Unsaved changes to the current meal will be replaced.'),
   onOpen: record => {
-    restore(record.data, record.id, record.draft);
-    notice(record.draft ? 'Draft opened. Continue editing and calculate when ready.' : 'Saved meal opened. Update meal saves changes to this record.');
+    const fresh = MealStorage.read().find(meal => meal.id === record.id);
+    if (!fresh) throw new Error('This meal was deleted in another tab.');
+    restore(fresh.data, fresh.id, fresh.draft, fresh);
+    notice(fresh.draft ? 'Draft opened. Continue editing and calculate when ready.' : 'Saved meal opened. Update meal saves changes to this record.');
   },
   onDelete: id => {
-    if (currentId === id) { currentId = null; cleanSnapshot = ''; updateEditingStatus(); }
+    if (currentId === id) {
+      currentId = null; savedRecord = currentPlan = null; settlementError = ''; staleMeal = false;
+      cleanSnapshot = ''; syncMode(); updateEditingStatus(); if (hasCalculated) calculate();
+    }
   },
   onError: error => { notice(error.message); showPanel('calculator-panel'); }
 });
@@ -214,16 +300,39 @@ $('#save-meal').onclick = () => {
   if (!latest) return;
   const id = currentId ?? crypto.randomUUID();
   try {
-    MealStorage.save({ id, updatedAt: new Date().toISOString(), data: snapshot(), total: latest.total, currency: latest.currency });
-    currentId = id; markClean(); notice('Meal saved in this browser. Find it in History.');
-  } catch (error) { notice(`Could not save: ${error.message} Check browser storage availability.`); }
+    if (settlementError || staleMeal) throw new Error('Reopen this meal from History before saving.');
+    const data = snapshot();
+    let settlement = currentPlan;
+    if (settlement && SettlementTracker.hasCompleted(settlement)) SettlementTracker.assertMatches(settlement, data);
+    if (!settlement || settlement.financialSignature !== SettlementTracker.signature(data)) {
+      settlement = null;
+      // Saving valid split results still works when restaurant payments are incomplete.
+      if (data.trackPayments) {
+        let valid = false;
+        try { SettlementTracker.preview(data); valid = true; } catch { /* Keep settlement unavailable. */ }
+        if (valid) settlement = SettlementTracker.create(data);
+      }
+    }
+    const updated = MealStorage.save({ id, updatedAt: new Date().toISOString(), data, total: latest.total, currency: latest.currency, settlement }, undefined, savedRecord);
+    savedRecord = structuredClone(updated); currentPlan = savedRecord.settlement;
+    currentId = id; markClean(); calculate(); notice('Meal saved in this browser. Find it in History.');
+  } catch (error) {
+    if (error.code === 'STALE_MEAL') staleMeal = true;
+    refreshSettlementUI(); notice(`Could not save: ${error.message} Check browser storage availability.`);
+  }
 };
 $('#save-draft').onclick = () => {
   try {
+    if (mealFinancialLocked()) throw new Error('This meal cannot replace reimbursement records with a draft.');
     const id = currentId ?? crypto.randomUUID();
-    MealStorage.save({ id, updatedAt: new Date().toISOString(), data: snapshot(), draft: true });
+    const data = snapshot(), settlement = currentPlan?.financialSignature === SettlementTracker.signature(data) ? currentPlan : null;
+    const updated = MealStorage.save({ id, updatedAt: new Date().toISOString(), data, draft: true, settlement }, undefined, savedRecord);
+    savedRecord = structuredClone(updated); currentPlan = savedRecord.settlement;
     currentId = id; markClean(); notice('Draft saved in History. You can finish it later.');
-  } catch (error) { notice(`Could not save draft: ${error.message}`); }
+  } catch (error) {
+    if (error.code === 'STALE_MEAL') staleMeal = true;
+    refreshSettlementUI(); notice(`Could not save draft: ${error.message}`);
+  }
 };
 $('#copy-summary').onclick = async () => {
   if (!summary) return;
@@ -239,6 +348,7 @@ $('#copy-summary').onclick = async () => {
 };
 function resetMeal() {
   restoring = true; mealGeneration++; form.reset(); currentId = null; hasCalculated = false;
+  savedRecord = currentPlan = null; settlementError = ''; staleMeal = false;
   peopleRows([]); restoreItems([{}]); syncMode(); showRates(); invalidate();
   $('#results').innerHTML = '<h2>Your split</h2><p>Enter your meal details, then calculate.</p>';
   $('#form-error').hidden = true; notice(''); restoring = false; showPanel('calculator-panel'); markClean();
@@ -272,6 +382,15 @@ $('#payment-rows').addEventListener('click', event => {
 });
 window.addEventListener('beforeunload', event => {
   if (isDirty()) { event.preventDefault(); event.returnValue = ''; }
+});
+window.addEventListener('storage', event => {
+  if (!savedRecord || (event.key !== MealStorage.key && event.key !== null)) return;
+  try {
+    const fresh = MealStorage.read().find(record => record.id === currentId);
+    if (JSON.stringify(fresh ?? null) === JSON.stringify(savedRecord)) return;
+  } catch { /* Unreadable storage also suspends writes until explicitly reopened. */ }
+  staleMeal = true; refreshSettlementUI();
+  notice('This meal changed in another tab. Reopen it from History before continuing.');
 });
 $('#num-people').addEventListener('input', () => peopleRows());
 form.addEventListener('input', () => {

@@ -13,6 +13,7 @@
   <script src="src/rates.js" defer></script>
   <script src="src/history.js" defer></script>
   <script src="src/poetry.js" defer></script>
+  <script src="src/settlement-view.js" defer></script>
   <script src="src/app.js" defer></script>
 </head>
 <body>
@@ -138,6 +139,8 @@
           <h2>RESULTS</h2>
           <p>Enter your bill details to calculate a split.</p>
         </section>
+        <p id="settlement-lock" class="muted" hidden>Financial details are locked because reimbursements have been recorded. Undo those reimbursements only if they were marked Paid by mistake. For a different meal, start a new meal.</p>
+        <section id="reimbursement-tracker" aria-label="Reimbursement tracker" hidden></section>
         <div class="actions"><button id="save-draft" type="button">Save draft</button><button id="save-meal" type="button" disabled>Save meal</button><button id="copy-summary" type="button" disabled>Copy summary</button></div>
         <p id="action-status" role="status"></p>
         <textarea id="copy-fallback" aria-label="Summary to copy manually" readonly hidden></textarea>
