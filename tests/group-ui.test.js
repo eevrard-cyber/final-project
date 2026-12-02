@@ -64,6 +64,9 @@ test('empty names and unsupported currencies do not create groups or change save
   fill('#group-name', 'Other'); fill('#group-currency', 'XYZ'); submit('#group-create-form');
   assert.equal(window.localStorage.getItem(groupKey), before);
   assert.equal($('#group-error').hidden, false);
+  assert.equal($('#group-create').disabled, false);
+  fill('#group-currency', 'USD'); submit('#group-create-form');
+  assert.equal($('#group-heading').textContent, 'Other');
   dom.window.close();
 });
 

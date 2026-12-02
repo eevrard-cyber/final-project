@@ -12,7 +12,11 @@ function createGroupsApp() {
   function report(error) {
     $('#group-status').textContent = '';
     if (error.code === 'STALE_GROUP') stale = true;
-    if (['GROUP_INVALID_DATA', 'GROUP_UNSUPPORTED_VERSION', 'GROUP_STORAGE_READ_FAILED'].includes(error.code)) storageBroken = true;
+    if (['GROUP_UNSUPPORTED_VERSION', 'GROUP_STORAGE_READ_FAILED'].includes(error.code)) storageBroken = true;
+    if (error.code === 'GROUP_INVALID_DATA') {
+      // A rejected form candidate does not imply that saved groups are corrupt.
+      try { GroupStorage.read(); } catch { storageBroken = true; }
+    }
     $('#group-error').textContent = error.message + (stale || storageBroken ? ' Use Reload saved groups before continuing.' : '');
     $('#group-error').hidden = false; availability();
   }

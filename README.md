@@ -65,3 +65,16 @@ Once any reimbursement is Paid, that saved meal's financial inputs and Save draf
 Older meals remain readable and gain a tracker only when explicitly saved with valid restaurant payments. Inconsistent reimbursement records are preserved and blocked from further saving. Storage failures leave progress unchanged. Edit a meal in one tab at a time: stale-record checks detect conflicting changes, but localStorage cannot guarantee conflict-free simultaneous writes. Clearing browser site data removes saved meals and reimbursements.
 
 `src/settlement.js` owns the single-meal plan and integer-cent progress logic; `src/settlement-view.js` renders it. Optional versioned `settlement` data is stored alongside each existing meal record. Meal participant IDs are local to that plan, separate from any future group member identities. Transfers retain their latest completion and undo timestamps, not a full audit log. Replacing an unpaid plan also replaces those per-plan timestamps. Financial locks apply only to individual saved meals.
+
+## Groups & Trips: groups, members and expenses
+
+1. Open **Groups & Trips**, then create a named group with one accounting currency (USD, EUR, CAD, GBP or TWD). Groups save in this browser, separately from saved meals.
+2. Add members. Each receives a stable group-member ID; names do not determine identity. Deactivating a member keeps their history and outstanding balance, while excluding them from new expenses.
+3. Enter an expense title and date. For even or percentage splits, enter the amount before tip. For itemized splits, enter each item's full price and select who shared it. Include taxes in the amount or item prices.
+4. Select expense participants independently from payers. Select each payer and enter their contribution including tip. A payer need not be a participant. Custom percentages apply to the total including tip and must sum to 100%.
+5. Choose **Preview expense** and review the date, total, payers and participant shares. **Save expense** becomes available only for a valid preview; changing any field requires a new preview. Payer contributions must match the expense total exactly.
+6. Open saved expense entries to review their details. After refreshing, select the group under **Saved groups** and choose **Open group**.
+
+Expense dates are stored as calendar dates and are not shifted by timezone conversion. Older records without dates display “Date not recorded.” All amounts use two decimals, including TWD. Unsaved expense forms and previews are not stored; group switching and reload ask before replacing them. Failed saves retain entered details, and conflicting tab changes require a reload. Browser site-data deletion removes groups and expenses; use one editing tab at a time.
+
+`src/groups.js` provides pure calculations; `src/group-storage.js` owns the versioned group store; `src/group-view.js` and `src/group-app.js` handle the separate group interface. The original calculator and Single Meal Settlement Tracker continue to use their existing forms and storage. Group settlement controls and saved-meal imports are not part of this stage.
