@@ -2,6 +2,17 @@
 const MealStorage = (() => {
   const tracker = typeof module !== 'undefined' ? require('./settlement.js') : SettlementTracker;
   const key = 'split-the-cost.meals.v1';
+  function owner(id, storage = localStorage) {
+    const groups = typeof module !== 'undefined' ? require('./group-storage.js') : GroupStorage;
+    return groups.mealOwner(id, storage);
+  }
+  function assertReimbursementsWritable(id, storage) {
+    const claim = owner(id, storage);
+    if (claim) { const error = new Error(`Reimbursements are managed only in group “${claim.groupName}”. The original meal tracker is read-only.`); error.code = 'MEAL_GROUP_OWNED'; throw error; }
+  }
+  function paymentHistory(record) {
+    return JSON.stringify(record?.settlement?.transfers.filter(transfer => transfer.completedAt || transfer.lastCompletedAt || transfer.lastUndoneAt) ?? []);
+  }
   function checkExpected(existing, expected) {
     if (expected !== undefined && JSON.stringify(existing ?? null) !== JSON.stringify(expected)) {
       const error = new Error('This meal changed in another tab. Reopen it from History before saving.');
@@ -26,6 +37,7 @@ const MealStorage = (() => {
     const next = { ...record };
     // Older callers that replace whole records must not drop reimbursement data.
     if (!Object.hasOwn(next, 'settlement') && existing?.settlement) next.settlement = existing.settlement;
+    if (paymentHistory(next) !== paymentHistory(existing)) assertReimbursementsWritable(record.id, storage);
     if (existing?.settlement) {
       tracker.assertMatches(existing.settlement, existing.data);
       if (tracker.hasCompleted(existing.settlement) && (next.draft || next.settlement?.planId !== existing.settlement.planId ||
@@ -39,6 +51,7 @@ const MealStorage = (() => {
     return next;
   }
   function updateTransfer(record, transferId, paid, storage = localStorage) {
+    assertReimbursementsWritable(record.id, storage);
     tracker.assertMatches(record.settlement, record.data);
     const settlement = tracker.update(record.settlement, transferId, paid);
     const changed = JSON.stringify(settlement) !== JSON.stringify(record.settlement);
@@ -49,6 +62,6 @@ const MealStorage = (() => {
     checkExpected(records.find(r => r.id === id), expected);
     storage.setItem(key, JSON.stringify(records.filter(r => r.id !== id)));
   }
-  return { key, read, save, remove, updateTransfer };
+  return { key, read, save, remove, updateTransfer, owner };
 })();
 if (typeof module !== 'undefined') module.exports = MealStorage;

@@ -1,7 +1,8 @@
-// Separate, versioned group documents. No UI, meal imports, or ownership changes.
+// Separate, versioned group documents. Import ownership lives with its snapshot.
 const GroupStorage = (() => {
   const calculations = typeof module !== 'undefined' ? require('./groups.js') : GroupCalculations;
   const settlement = typeof module !== 'undefined' ? require('./group-settlement.js') : GroupSettlement;
+  const imports = typeof module !== 'undefined' ? require('./group-import.js') : GroupMealImport;
   const key = 'split-the-cost.groups.v1';
   const version = 1;
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -47,6 +48,7 @@ const GroupStorage = (() => {
     try {
       calculations.summarize(data);
       settlement.validateReferences(data);
+      imports.validateSources(data);
       // Accounting uses stored cent allocations. If editing inputs are present,
       // verify that they reproduce those allocations before preserving them.
       const context = { ...data, members: data.members.map(member => ({ ...member, active: true })), expenses: [], reimbursements: [] };
@@ -83,6 +85,12 @@ const GroupStorage = (() => {
     if (!Array.isArray(document.groups)) invalid('Expected an array of group records.');
     document.groups.forEach(validateRecord);
     if (new Set(document.groups.map(record => record.id)).size !== document.groups.length) invalid('Duplicate group IDs.');
+    const claims = new Set();
+    for (const record of document.groups) for (const expense of record.data.expenses) {
+      if (!expense.source) continue;
+      if (claims.has(expense.source.mealId)) invalid('A source meal cannot be owned by more than one imported expense.');
+      claims.add(expense.source.mealId);
+    }
   }
   function readRaw(storage) {
     try { return (storage === undefined ? localStorage : storage).getItem(key); }
@@ -138,7 +146,7 @@ const GroupStorage = (() => {
   }
   // save(data, storage, expected): pass null to create, or the record returned by
   // read/get/save to update. The expected snapshot is mandatory on every write.
-  function save(data, storage, expected) {
+  function saveChecked(data, storage, expected, beforeWrite = null) {
     if (expected === undefined) fail('GROUP_EXPECTED_REQUIRED', 'Provide the last saved group record, or null when creating a group.');
     const { raw, document } = readDocument(storage);
     const nextData = copyJSON(data);
@@ -148,19 +156,50 @@ const GroupStorage = (() => {
     const expectedCopy = copyJSON(expected);
     if (canonical(existing) !== canonical(expectedCopy)) fail('STALE_GROUP', 'This group changed in another tab. Reload it before saving.');
     if (existing) preserveHistory(existing.data, nextData);
+    try { imports.validateNewSources(existing?.data, nextData); } catch (error) { invalid(error.message); }
     checkInactiveRoles(existing?.data, nextData);
     const now = new Date().toISOString();
     const record = { ...existing, id: nextData.id, revision: existing ? existing.revision + 1 : 1,
       createdAt: existing?.createdAt ?? now, updatedAt: now, data: nextData };
     validateRecord(record);
     if (index < 0) document.groups.push(record); else document.groups[index] = record;
+    validateDocument(document);
     const serialized = JSON.stringify(document);
     // Also catch changes to OTHER groups during this save. localStorage has no
     // compare-and-set transaction, so callers must still avoid simultaneous tabs.
+    if (beforeWrite) beforeWrite();
     if (readRaw(storage) !== raw) fail('STALE_GROUP', 'Saved groups changed while saving. Reload before trying again.');
     try { (storage === undefined ? localStorage : storage).setItem(key, serialized); }
     catch (error) { fail('GROUP_STORAGE_WRITE_FAILED', `Could not save groups: ${error.message} Previously saved data has not been changed.`); }
     return record;
+  }
+  function save(data, storage, expected) { return saveChecked(data, storage, expected); }
+  function mealOwner(mealId, storage) {
+    for (const record of read(storage)) for (const expense of record.data.expenses) {
+      // Voiding does not release the claim or reactivate the meal tracker.
+      if (expense.source?.mealId === mealId) return { groupId: record.id, groupName: record.data.name, expenseId: expense.id, importedAt: expense.source.importedAt };
+    }
+    return null;
+  }
+  function importMeal(record, meal, mapping, preview, storage) {
+    const meals = typeof module !== 'undefined' ? require('./storage.js') : MealStorage;
+    const checkSource = () => {
+      const fresh = meals.read(storage).find(item => item.id === meal.id);
+      if (!fresh || canonical(fresh) !== canonical(meal)) fail('STALE_MEAL', 'The source meal changed. Reload it and preview the import again.');
+    };
+    checkSource();
+    if (mealOwner(meal.id, storage)) fail('MEAL_ALREADY_IMPORTED', 'This meal is already managed by a group and cannot be imported again.');
+    if (!preview || preview.groupId !== record.id || preview.groupRevision !== record.revision || preview.sourceFingerprint !== JSON.stringify(meal) ||
+        canonical(preview.mapping) !== canonical(mapping)) fail('STALE_IMPORT', 'Preview this meal and its current participant mapping before importing.');
+    // Rebuild with the preview IDs/timestamp; never trust caller-supplied amounts.
+    const ids = [preview.expense.id.replace(/^group-expense-/, ''), ...preview.reimbursements.map(payment => payment.id.replace(/^group-reimbursement-/, ''))];
+    const rebuilt = imports.preview(record, meal, mapping, () => ids.shift(), preview.expense.source.importedAt);
+    if (canonical(rebuilt) !== canonical(preview)) fail('STALE_IMPORT', 'The import preview no longer matches its source. Preview again.');
+    const data = structuredClone(record.data);
+    data.expenses.push(rebuilt.expense); data.reimbursements.push(...rebuilt.reimbursements);
+    // One group-key write stores expense, payments and ownership together. The
+    // meal key is NEVER written here, including on success or failure.
+    return saveChecked(data, storage, record, checkSource);
   }
   function confirmTransfer(record, plan, transferId, storage) {
     return save(settlement.complete(record, plan, transferId), storage, record);
@@ -168,6 +207,6 @@ const GroupStorage = (() => {
   function undoReimbursement(record, paymentId, storage) {
     return save(settlement.undo(record, paymentId), storage, record);
   }
-  return { key, version, read, get, save, confirmTransfer, undoReimbursement };
+  return { key, version, read, get, save, confirmTransfer, undoReimbursement, mealOwner, importMeal };
 })();
 if (typeof module !== 'undefined') module.exports = GroupStorage;

@@ -4,7 +4,7 @@ const storage = require('../src/storage.js');
 const tracker = require('../src/settlement.js');
 function fixture() {
   let raw = null;
-  const memory = { getItem: () => raw, setItem: (_, value) => { raw = value; } };
+  const memory = { getItem: key => key === storage.key ? raw : null, setItem: (_, value) => { raw = value; } };
   const data = { title: 'Dinner', bill: '10', tip: '0', count: '2', currency: 'USD', mode: 'equal', trackPayments: true,
     people: [{ name: 'Sam', paid: '10' }, { name: 'Sam', paid: '0' }], items: [] };
   const record = storage.save({ id: 'one', updatedAt: 'original', data, settlement: tracker.create(data) }, memory);
