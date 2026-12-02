@@ -18,25 +18,28 @@
 
     <div class="content-grid">
       <aside class="sidebar">
-        <h2>MENU</h2>
-        <p>Breakfast</p>
-        <p>Lunch</p>
-        <p>Dinner</p>
-        <p>Dessert</p>
-        <p>Drinks </p>
+        <h2>Currency</h2>
+          <button type="button" class="currency-button"
+              data-currency="USD" aria-pressed="true">USD ($)</button>
+          <button type="button" class="currency-button"
+              data-currency="EUR" aria-pressed="false">Euro (€)</button>
+          <button type="button" class="currency-button"
+              data-currency="CAD" aria-pressed="false">CAD (CA$)</button>
+          <button type="button" class="currency-button"
+              data-currency="GBP" aria-pressed="false">Pound (£)</button>
+</aside>
       </aside>
 
       <section class="workspace">
         <section id="calculator-panel">
         <div class="section-heading">
-          <strong>How strong is your wallet?</strong>
+          <strong>Avoid the conflict of an uncertain bill among friends</strong>
         </div>
 
       <h1>Split The Cost</h1>
-        <p class="intro">Enter the numbers. Get the damage.</p>
 
         <form id="splitter-form">
-          <label for="bill-amount">Bill Amount ($):</label>
+          <label for="bill-amount">Bill Amount (USD, EUR, CAD, GBP):</label>
           <input
             type="number"
             id="bill-amount"
@@ -66,7 +69,7 @@
             required
           >
 
-          <button type="submit">CALCULATE!</button>
+          <button type="submit">CALCULATE</button>
         </form>
 
       <section id="results" aria-live="polite">
@@ -123,13 +126,18 @@
         </section>
       </section>
 
-      <aside class="tags">
-        <h2>Inviting a Friend to Supper:</h2>
-        <p>"x"</p>
-      </aside>
+     <aside class="tags">
+        <h2>For any occassion</h2>
+        <p>Birthdays</p>
+        <p>Anniversaries</p>
+        <p>Holidays</p>
+        <p>Conferences</p>
+        <p>Rainy days</p>
+        <p>And more!</p>
+     </aside>
     </div>
 
-    <footer class="statusbar">"XX"</footer>
+    <footer class="statusbar">Enjoy your meal!</footer>
   </main>
 </body>
 </html>

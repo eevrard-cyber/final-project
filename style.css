@@ -1,54 +1,45 @@
-:root {
-  --paper: #f5eddf;
-  --panel: #fffaf1;
-  --ink: #3d3028;
-  --rust: #a64f35;
-  --gold: #d2a34a;
-  --line: #cbb99e;
-}
-
 * {
   box-sizing: border-box;
 }
 
 body {
-  margin: 0;
-  padding: 28px 16px;
-  background: var(--paper);
-  color: var(--ink);
+  margin:       0;
+  padding:      28px 16px;
+  background:   #f5eddf;
+  color:        #3d3028;
   font-family: "Courier New", monospace;
 }
 
 .window {
-  max-width: 1200px;
-  margin: 0 auto;
-  overflow: hidden;
-  background: var(--panel);
-  border: 2px solid var(--ink);
+  max-width:     1200px;
+  margin:        0 auto;
+  overflow:      hidden;
+  background:    #fffaf1;
+  border:        2px solid #3d3028;
   border-radius: 16px;
-  box-shadow: 6px 6px 0 #d8c7ad;
+  box-shadow:    6px 6px 0 #d8c7ad;
 }
 
 .titlebar {
-  padding: 12px;
-  background: var(--rust);
-  color: var(--panel);
+  padding:    12px;
+  background: #a64f35;
+  color:      #fffaf1;
 }
 
 .tabs {
   display: flex;
-  gap: 8px;
+  gap:     8px;
 }
 
 .tabs button,
 form button {
-  padding: 8px 12px;
-  border: 2px solid var(--ink);
+  padding:       8px 12px;
+  border:        2px solid #3d3028;
   border-radius: 6px;
-  background: var(--gold);
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
+  background:    #d2a34a;
+  color:         #3d3028;
+  font:          inherit;
+  cursor:        pointer;
 }
 
 .tabs button:hover,
@@ -57,54 +48,54 @@ form button:hover {
 }
 
 .toolbar {
-  padding: 8px 12px;
-  background: var(--ink);
-  color: var(--paper);
+  padding:     8px 12px;
+  background: #3d3028;
+  color:      #f5eddf;
 }
 
 .content-grid {
-  display: grid;
+  display:               grid;
   grid-template-columns: 190px minmax(0, 1fr) 190px;
-  gap: 12px;
-  align-items: start;
-  padding: 12px;
+  gap:                   12px;
+  align-items:           start;
+  padding:               12px;
 }
 
 .sidebar,
 .workspace,
 .tags {
-  min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--line);
+  min-width:     0;
+  padding:       16px;
+  border:        1px solid #cbb99e;
   border-radius: 12px;
-  background: var(--panel);
+  background:    #fffaf1;
 }
 
 h1,
 h2,
 .section-heading {
-  color: var(--rust);
+  color: #a64f35;
 }
 
 .section-heading {
-  display: flex;
+  display:         flex;
   justify-content: space-between;
-  gap: 12px;
+  gap:             12px;
 }
 
 form {
   display: grid;
-  gap: 8px;
+  gap:     8px;
 }
 
 input {
-  width: 100%;
-  padding: 8px;
-  border: 1px solid var(--line);
+  width:         100%;
+  padding:       8px;
+  border:        1px solid #cbb99e;
   border-radius: 6px;
-  background: #fffdf8;
-  color: var(--ink);
-  font: inherit;
+  background:    #fffdf8;
+  color:         #3d3028;
+  font:          inherit;
 }
 
 #results {
@@ -116,7 +107,7 @@ input {
 }
 
 .poem span {
-  display: block;
+  display:       block;
   margin-bottom: 0.6em;
 }
 
@@ -125,13 +116,31 @@ input {
 }
 
 .statusbar {
-  padding: 8px 12px;
+  padding:     8px 12px;
   background: #e8dcc8;
-  color: var(--ink);
+  color:      #3d3028;
 }
 
 @media (max-width: 800px) {
   .content-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.currency-button {
+  display:       block;
+  width:         100%;
+  margin:        8px 0;
+  padding:       8px;
+  border:        1px solid #cbb99e;
+  border-radius: 6px;
+  background:    #f5eddf;
+  color:         #3d3028;
+  font:          inherit;
+  cursor:        pointer;
+}
+
+.currency-button[aria-pressed="true"] {
+  background:   #d2a34a;
+  border-color: #a64f35;
 }
