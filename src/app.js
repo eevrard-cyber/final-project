@@ -58,6 +58,7 @@ function updateReimbursement(id, paid) {
     SettlementTracker.assertMatches(currentPlan, snapshot());
     const updated = MealStorage.updateTransfer(savedRecord, id, paid);
     savedRecord = structuredClone(updated); currentPlan = savedRecord.settlement;
+    syncMode();
     calculate();
     inputs('[data-transfer-id]').find(button => button.dataset.transferId === id)?.focus();
     notice(paid ? 'Reimbursement marked Paid and saved in this browser.' : 'Reimbursement undone and saved in this browser.');

@@ -340,6 +340,7 @@ test('tracker requires saving, auto-saves Paid and Undo, and preserves latest ti
   assert.ok(record.settlement.transfers[0].lastUndoneAt);
   assert.match($('#reimbursement-tracker').textContent, /Last undone/);
   assert.equal($('#tip-percentage').disabled, false);
+  assert.equal($('[data-pay-all]').disabled, false);
   dom.window.close();
 });
 
@@ -500,5 +501,62 @@ test('incomplete restaurant payments are unavailable, zero transfers are valid a
   $('[data-panel="history-panel"]').click(); $('#history-list .secondary').click();
   assert.match(prompt, /reimbursement records will also be deleted/);
   assert.equal(JSON.parse(window.localStorage.getItem(mealKey)).length, 1);
+  dom.window.close();
+});
+
+test('all reimbursements settle, rate refresh preserves progress, and undo unlocks restaurant helpers', async () => {
+  const { dom, window, $ } = page();
+  $('#demo-meal').click(); $('#save-meal').click(); transferButton($).click(); transferButton($, 1).click();
+  const plan = savedMeal(window).settlement;
+  assert.match($('#reimbursement-tracker').textContent, /Settled/);
+  assert.match($('#reimbursement-tracker').textContent, /Completed\$32.20 USDRemaining\$0.00 USD/);
+  assert.match($('#reimbursement-tracker').textContent, /Hank: Nothing to pay · Fully received/);
+  window.AbortSignal = AbortSignal;
+  window.fetch = async () => ({ ok: true, json: async () => ['EUR', 'CAD', 'GBP', 'TWD'].map((quote, i) => ({ base: 'USD', quote, date: '2026-12-02', rate: [0.8, 1.4, 0.7, 32][i] })) });
+  $('#refresh-rates').click(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(transferButton($).disabled, true);
+  $('#save-meal').click();
+  assert.deepEqual(savedMeal(window).settlement, plan);
+  transferButton($).click();
+  assert.equal($('[data-pay-all]').disabled, true);
+  transferButton($, 1).click();
+  assert.equal($('[data-pay-all]').disabled, false);
+  $('[data-pay-all="1"]').click();
+  assert.equal($('#paid-1').value, '57.50');
+  assert.equal($('#paid-0').value, '0');
+  dom.window.close();
+});
+
+test('an undone plan retains timestamps through a draft, reopening and ordinary save', () => {
+  const { dom, window, $ } = page();
+  $('#demo-meal').click(); $('#save-meal').click(); transferButton($).click(); transferButton($).click();
+  const plan = savedMeal(window).settlement;
+  $('#save-draft').click(); $('#new-meal').click();
+  $('[data-panel="history-panel"]').click(); $('#history-list button').click();
+  assert.equal(savedMeal(window).draft, true);
+  assert.equal(transferButton($).disabled, true);
+  $('#splitter-form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  assert.equal(transferButton($).disabled, true);
+  $('#save-meal').click();
+  assert.equal(savedMeal(window).draft, undefined);
+  assert.deepEqual(savedMeal(window).settlement, plan);
+  assert.equal(transferButton($).disabled, false);
+  dom.window.close();
+});
+
+test('a failed financial update preserves the saved plan until retry succeeds', () => {
+  const { dom, window, $, input } = page();
+  $('#demo-meal').click(); $('#save-meal').click();
+  const before = window.localStorage.getItem(mealKey), setItem = window.Storage.prototype.setItem;
+  input('#tip-percentage', '20'); input('#paid-0', '60');
+  window.Storage.prototype.setItem = () => { throw new Error('Quota exceeded'); };
+  $('#save-meal').click();
+  assert.equal(window.localStorage.getItem(mealKey), before);
+  assert.equal(transferButton($).disabled, true);
+  assert.match($('#action-status').textContent, /Could not save: Quota/);
+  window.Storage.prototype.setItem = setItem;
+  $('#save-meal').click();
+  assert.equal(transferButton($).disabled, false);
+  assert.notEqual(savedMeal(window).settlement.planId, JSON.parse(before)[0].settlement.planId);
   dom.window.close();
 });

@@ -50,3 +50,18 @@ npm test
 - `tests/`: calculation, service and interaction tests.
 
 Amounts use two decimal places, including TWD; shares add up to the total. Settlement uses the original bill currency. History is local to this browser and URL, not cloud storage; use **Save draft** for unfinished work. Include taxes in prices or the bill total.
+
+## Single Meal Settlement Tracker
+
+1. Calculate a meal with **Work out who owes whom** enabled. Restaurant payments must equal the bill including tip.
+2. **Save meal** to enable reimbursement tracking below the results.
+3. Use **Mark paid** when a suggested transfer between friends is complete, or **Undo** to correct a mistaken status. Each action saves automatically in this browser. It does not send money.
+4. After refreshing, open the meal from **History** to continue. Save any meal edits before changing reimbursement statuses.
+
+The tracker shows the total reimbursements, completed amount, remaining balance, and each participant's outgoing and incoming status. Reimbursements are separate from restaurant payments and always use the original bill currency. Copyable summaries include reimbursement progress.
+
+Once any reimbursement is Paid, that saved meal's financial inputs and Save draft are locked. Names, titles, display currency, and rate refresh remain available. Undo reimbursements only when they were marked Paid by mistake; for a different meal, start a new meal. When all transfers are Unpaid, financial edits are allowed; saving changed financial details replaces the unpaid plan. Ordinary name/title updates preserve transfer IDs and progress.
+
+Older meals remain readable and gain a tracker only when explicitly saved with valid restaurant payments. Inconsistent reimbursement records are preserved and blocked from further saving. Storage failures leave progress unchanged. Edit a meal in one tab at a time: stale-record checks detect conflicting changes, but localStorage cannot guarantee conflict-free simultaneous writes. Clearing browser site data removes saved meals and reimbursements.
+
+`src/settlement.js` owns the single-meal plan and integer-cent progress logic; `src/settlement-view.js` renders it. Optional versioned `settlement` data is stored alongside each existing meal record. Meal participant IDs are local to that plan, separate from any future group member identities. Transfers retain their latest completion and undo timestamps, not a full audit log. Replacing an unpaid plan also replaces those per-plan timestamps. Financial locks apply only to individual saved meals.

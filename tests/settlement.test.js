@@ -81,3 +81,20 @@ test('malformed or financially altered saved plans cannot be accepted', () => {
   ];
   for (const corrupt of corruptions) { const next = structuredClone(plan); corrupt(next); assert.throws(() => tracker.assertMatches(next, meal())); }
 });
+
+test('a participant with several outgoing transfers stays Unpaid until all are complete', () => {
+  const data = meal(); Object.assign(data, { bill: '10', tip: '0', count: '4' });
+  data.people = [
+    { name: 'A', percent: '60', paid: '0' }, { name: 'B', percent: '40', paid: '0' },
+    { name: 'C', percent: '0', paid: '4' }, { name: 'D', percent: '0', paid: '6' }
+  ];
+  let plan = tracker.create(data);
+  assert.equal(plan.transfers.length, 3);
+  plan = tracker.update(plan, plan.transfers[0].id, true);
+  assert.equal(tracker.progress(plan).participants[0].paymentStatus, 'Unpaid');
+  assert.equal(tracker.progress(plan).participants[0].remaining, 200);
+  assert.equal(tracker.progress(plan).participants[2].receivingStatus, 'Fully received');
+  plan = tracker.update(plan, plan.transfers[1].id, true);
+  assert.equal(tracker.progress(plan).participants[0].paymentStatus, 'Paid');
+  assert.equal(tracker.progress(plan).participants[3].awaiting, 400);
+});
