@@ -77,4 +77,18 @@ Older meals remain readable and gain a tracker only when explicitly saved with v
 
 Expense dates are stored as calendar dates and are not shifted by timezone conversion. Older records without dates display “Date not recorded.” All amounts use two decimals, including TWD. Unsaved expense forms and previews are not stored; group switching and reload ask before replacing them. Failed saves retain entered details, and conflicting tab changes require a reload. Browser site-data deletion removes groups and expenses; use one editing tab at a time.
 
-`src/groups.js` provides pure calculations; `src/group-storage.js` owns the versioned group store; `src/group-view.js` and `src/group-app.js` handle the separate group interface. The original calculator and Single Meal Settlement Tracker continue to use their existing forms and storage. Group settlement controls and saved-meal imports are not part of this stage.
+`src/groups.js` provides pure calculations; `src/group-storage.js` owns the versioned group store; `src/group-view.js` and `src/group-app.js` handle the separate group interface. The original calculator and Single Meal Settlement Tracker continue to use their existing forms and storage. Saved-meal imports and ownership transfer are not implemented yet.
+
+**Try a sample** opens a separate Sample weekend trip with Alice, Bob and Cara, a $60 dinner and $40 train expense, plus a ready-to-preview $12 coffee expense with 15% tip. Its payer contributes $13.80, matching the expense including tip. Choose Preview expense, then Save expense. Reopening the sample preserves its saved expenses, member states and reimbursement history. It asks before replacing unsaved member or expense details; existing groups remain saved. If all sample members are inactive, add an active member before entering another expense.
+
+## Consolidated group settlement
+
+The Group settlement area shows signed balances, suggested transfers, and actual recorded reimbursements separately. It includes inactive members and all non-voided saved expenses. Unsaved forms and previews do not affect balances.
+
+Each net balance is **paid toward expenses − allocated shares + completed reimbursements sent − completed reimbursements received**. Positive means money to receive; negative means money owed. All calculations use integer cents, and balances sum to zero. `GroupCalculations.simplify()` reuses the existing greedy `settlePayments()` algorithm; it does not guarantee the minimum transaction count.
+
+**Mark Paid** records a full suggested transfer and saves it automatically. **Undo** retains that record's original amount, sender, recipient and completion timestamp, adds an undo timestamp, and excludes the payment from current balances. Neither action sends money. A real refund is a separate payment, not an undo. New expenses remain available after reimbursements; historical payments are never changed to fit later expenses.
+
+`src/group-settlement.js` derives stable suggestions from each saved group revision. Confirmation checks the exact current plan, and reimbursements retain their source plan revision and transfer ID to prevent duplicate confirmation. Saving changes supersedes previous suggestions. Conflicting tabs display a superseded plan with disabled payment controls until reloaded. Save or clear unsaved member/expense fields before using Paid or Undo. Completed and undone reimbursement history remains visible after refresh.
+
+Expense correction/removal reconciliation is covered by calculation and persistence tests: correcting a $50 expense to $40 after a $50 reimbursement preserves the original payment and creates a reversed $10 obligation. This stage does not add expense editing/removal controls. Uncompleted suggestions are derived rather than permanently logged; payment records retain their source plan references. localStorage conflict checks still cannot guarantee atomic simultaneous writes across tabs.
