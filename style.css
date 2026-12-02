@@ -1,60 +1,137 @@
+:root {
+  --paper: #f5eddf;
+  --panel: #fffaf1;
+  --ink: #3d3028;
+  --rust: #a64f35;
+  --gold: #d2a34a;
+  --line: #cbb99e;
+}
+
 * {
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  padding: 30px;
-  background: teal;
-  color: navy;
-  font-family: "Comic Sans MS", "Trebuchet MS", cursive;
+  padding: 28px 16px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Courier New", monospace;
 }
 
-main {
-  max-width: 560px;
+.window {
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 22px;
-  background: silver;
-  border: 5px ridge white;
+  overflow: hidden;
+  background: var(--panel);
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 6px 6px 0 #d8c7ad;
 }
 
-h1 {
-  color: fuchsia;
-  text-align: center;
-  text-shadow: 2px 2px yellow;
+.titlebar {
+  padding: 12px;
+  background: var(--rust);
+  color: var(--panel);
 }
 
-label,
-input,
-button {
-  display: block;
-  width: 100%;
-  margin-top: 12px;
+.tabs {
+  display: flex;
+  gap: 8px;
 }
 
-input {
-  padding: 8px;
-  background: white;
-  border: 3px inset silver;
+.tabs button,
+form button {
+  padding: 8px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--gold);
+  color: var(--ink);
   font: inherit;
-}
-
-button {
-  padding: 10px;
-  background: silver;
-  border: 4px outset white;
-  color: navy;
-  font: bold 16px "Comic Sans MS", cursive;
   cursor: pointer;
 }
 
-button:active {
-  border-style: inset;
+.tabs button:hover,
+form button:hover {
+  background: #e0b95f;
+}
+
+.toolbar {
+  padding: 8px 12px;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.content-grid {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) 190px;
+  gap: 12px;
+  align-items: start;
+  padding: 12px;
+}
+
+.sidebar,
+.workspace,
+.tags {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+h1,
+h2,
+.section-heading {
+  color: var(--rust);
+}
+
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+form {
+  display: grid;
+  gap: 8px;
+}
+
+input {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fffdf8;
+  color: var(--ink);
+  font: inherit;
 }
 
 #results {
   margin-top: 20px;
-  padding: 12px;
-  background: lightyellow;
-  border: 4px inset silver;
+}
+
+.poem {
+  line-height: 1.5;
+}
+
+.poem span {
+  display: block;
+  margin-bottom: 0.6em;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.statusbar {
+  padding: 8px 12px;
+  background: #e8dcc8;
+  color: var(--ink);
+}
+
+@media (max-width: 800px) {
+  .content-grid {
+    grid-template-columns: 1fr;
+  }
 }

@@ -3,33 +3,133 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bill and Tip Splitter</title>
+  <title>Bill Splitter</title>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
 </head>
 <body>
-  <main>
-    <h1>Bill and Tip Splitter</h1>
+  <main class="window">
+    <header class="titlebar">
+      <nav class="tabs">
+        <button type="button" data-panel="calculator-panel">Calculator</button>
+        <button type="button" data-panel="text-panel">Text</button>
+      </nav>
+    </header>
 
-    <form id="splitter-form">
-      <label for="bill-amount">Bill Amount ($):</label>
-      <input type="number" id="bill-amount" name="bill-amount"
-             min="0" step="0.01" required>
+    <div class="content-grid">
+      <aside class="sidebar">
+        <h2>MENU</h2>
+        <p>Breakfast</p>
+        <p>Lunch</p>
+        <p>Dinner</p>
+        <p>Dessert</p>
+        <p>Drinks </p>
+      </aside>
 
-      <label for="tip-percentage">Tip Percentage (%):</label>
-      <input type="number" id="tip-percentage" name="tip-percentage"
-             min="0" step="1" required>
+      <section class="workspace">
+        <section id="calculator-panel">
+        <div class="section-heading">
+          <strong>How strong is your wallet?</strong>
+        </div>
 
-      <label for="num-people">Number of People:</label>
-      <input type="number" id="num-people" name="num-people"
-             min="1" step="1" required>
+      <h1>Split The Cost</h1>
+        <p class="intro">Enter the numbers. Get the damage.</p>
 
-      <button type="submit">Calculate</button>
-    </form>
+        <form id="splitter-form">
+          <label for="bill-amount">Bill Amount ($):</label>
+          <input
+            type="number"
+            id="bill-amount"
+            name="bill-amount"
+            min="0"
+            step="0.01"
+            required
+          >
 
-    <section id="results" aria-live="polite">
-      <h2>Results</h2>
-    </section>
+          <label for="tip-percentage">Tip Percentage (%):</label>
+          <input
+            type="number"
+            id="tip-percentage"
+            name="tip-percentage"
+            min="0"
+            step="1"
+            required
+          >
+
+          <label for="num-people">Number of People:</label>
+          <input
+            type="number"
+            id="num-people"
+            name="num-people"
+            min="1"
+            step="1"
+            required
+          >
+
+          <button type="submit">CALCULATE!</button>
+        </form>
+
+      <section id="results" aria-live="polite">
+          <h2>RESULTS</h2>
+        </section>
+      </section>
+
+      <section id="text-panel" hidden>
+          <h2>Inviting a Friend to Supper by Ben Jonson</h2>
+              <p class="poem">
+<span>Tonight, grave Sir, both my poor house, and I</span>
+<span>Do equally desire your company;</span>
+<span>Not that we think us worthy such a guest,</span>
+<span>But that your worth will dignify our feast</span>
+<span>With those that come, whose grace may make that seem</span>
+<span>Something, which else could hope for no esteem.</span>
+<span>It is the fair acceptance, Sir, creates</span>
+<span>The entertainment perfect, not the cates.</span>
+<span>Yet shall you have, to rectify your palate,</span>
+<span>An olive, capers, or some better salad</span>
+<span>Ushering the mutton; with a short-legged hen,</span>
+<span>If we can get her, full of eggs, and then</span>
+<span>Lemons, and wine for sauce; to these a cony</span>
+<span>Is not to be despaired of, for our money;</span>
+<span>And, though fowl, now, be scarce, yet there are clerks,</span>
+<span>The sky not falling, think we may have larks.</span>
+<span>I’ll tell you of more, and lie, so you will come:</span>
+<span>Of partridge, pheasant, woodcock, of which some</span>
+<span>May yet be there, and godwit, if we can;</span>
+<span>Knat, rail, and ruff too. Howsoe’er, my man</span>
+<span>Shall read a piece of Virgil, Tacitus,</span>
+<span>Livy, or of some better book to us,</span>
+<span>Of which we’ll speak our minds, amidst our meat;</span>
+<span>and I’ll profess no verses to repeat.</span>
+<span>To this, if ought appear which I not know of,</span>
+<span>That will the pastry, not my paper, show of.</span>
+<span>Digestive cheese and fruit there sure will be;</span>
+<span>But that which most doth take my Muse and me,</span>
+<span>Is a pure cup of rich Canary wine,</span>
+<span>Which is the Mermaid’s now, but shall be mine;</span>
+<span>Of which had Horace, or Anacreon tasted,</span>
+<span>Their lives, as so their lines, till now had lasted.</span>
+<span>Tobacco, nectar, or the Thespian spring,</span>
+<span>Are all but Luther’s beer to this I sing.</span>
+<span>Of this we will sup free, but moderately,</span>
+<span>And we will have no Pooley, or Parrot by,</span>
+<span>Nor shall our cups make any guilty men;</span>
+<span>But, at our parting we will be as when</span>
+<span>We innocently met. No simple word</span>
+<span>That shall be uttered at our mirthful board,</span>
+<span>Shall make us sad next morning or affright</span>
+<span>The liberty that we’ll enjoy tonight.</span>
+            </p>
+        </section>
+      </section>
+
+      <aside class="tags">
+        <h2>Inviting a Friend to Supper:</h2>
+        <p>"x"</p>
+      </aside>
+    </div>
+
+    <footer class="statusbar">"XX"</footer>
   </main>
 </body>
 </html>

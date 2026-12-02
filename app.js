@@ -20,3 +20,14 @@ form.addEventListener("submit", (event) => {
     <p>Per person: $${perPerson.toFixed(2)}</p>
   `;
 });
+
+const tabButtons = document.querySelectorAll(".tabs [data-panel]");
+const panels = document.querySelectorAll("#calculator-panel, #text-panel");
+
+tabButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    panels.forEach((panel) => {
+      panel.hidden = panel.id !== button.dataset.panel;
+    });
+  });
+});
