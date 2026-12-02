@@ -39,9 +39,18 @@ function applyFinancialLock() {
   $('#save-draft').disabled = locked;
   if (settlementError || staleMeal) $('#save-meal').disabled = $('#copy-summary').disabled = true;
 }
+function ownershipMessage() {
+  if (currentId) {
+    try {
+      const owner = MealStorage.owner(currentId);
+      if (owner) return `Reimbursements are managed in group “${owner.groupName}”. This original tracker is read-only. Its payment statuses are the imported snapshot, not current group progress.`;
+    } catch { return 'Cannot verify group ownership. Reimbursement controls are read-only until group storage can be read.'; }
+  }
+  return '';
+}
 function refreshSettlementUI() {
   applyFinancialLock();
-  let message = settlementError || (staleMeal ? 'This meal changed in another tab. Reopen it from History before continuing.' : '');
+  let message = ownershipMessage() || settlementError || (staleMeal ? 'This meal changed in another tab. Reopen it from History before continuing.' : '');
   if (!message && currentPlan) message = isDirty() ? 'Saved reimbursement plan. Save your changes before updating reimbursements.' : savedRecord?.draft ? 'Calculate and save this meal before updating reimbursements.' : '';
   if (!message && !currentPlan && $('#track-payments').checked) {
     try {
@@ -198,11 +207,13 @@ function calculate(focusErrors = false) {
     if ($('#split-mode').value === 'items') {
       lines.push('Meal items (original currency):', ...snapshotItems().map(item => `${item.name || 'Meal item'}: ${money(Math.round(Number(item.amount) * 100), options.source)} — ${item.peopleText.split(',').map(number => friends[Number(number.trim()) - 1] || 'Removed person').join(', ')}`));
     }
-    if (transfers) lines.push(`Settlement (${options.source}):`, ...settlementLines);
+    if (transfers) lines.push(`${ownershipMessage() ? 'Original meal settlement snapshot' : 'Settlement'} (${options.source}):`, ...settlementLines);
     if (paymentMessage) lines.push(`Settlement pending: ${paymentMessage}`);
     lines.push(`Display: ${selectedCurrency}. ${rateState.label}.`, 'Shares rounded to cents; allocated to match the total.');
     summary = lines.join('\n');
-    if (currentPlan && !settlementError && !staleMeal && currentPlan.financialSignature === SettlementTracker.signature(snapshot())) {
+    if (ownershipMessage()) {
+      summary += '\n' + ownershipMessage();
+    } else if (currentPlan && !settlementError && !staleMeal && currentPlan.financialSignature === SettlementTracker.signature(snapshot())) {
       summary += '\n' + settlementView.summaryLines(currentPlan, friends).join('\n');
     }
     latest = { total: original.totalCents, currency: options.source };
@@ -211,7 +222,7 @@ function calculate(focusErrors = false) {
       <p>Tip: ${money(result.tipCents, selectedCurrency)}</p>
       <p>Total: ${money(result.totalCents, selectedCurrency)}</p>
       ${result.shares.map((share, i) => `<details class="split-details"><summary>${escapeHtml(friends[i])}: ${money(share, selectedCurrency)}</summary><p>Meal share: ${money(result.billShares[i], selectedCurrency)}</p><p>Tip share: ${money(result.tipShares[i], selectedCurrency)}</p><p>Total: ${money(share, selectedCurrency)}</p></details>`).join('')}
-      ${$('#track-payments').checked ? `<h3>Who owes whom · ${options.source}</h3><p>Restaurant total: ${money(original.totalCents, options.source)}</p>${paymentMessage ? `<p class="error">${escapeHtml(paymentMessage)}</p>` : `<ul>${settlementLines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>`}` : ''}
+      ${$('#track-payments').checked ? `<h3>${ownershipMessage() ? 'Original settlement snapshot' : 'Who owes whom'} · ${options.source}</h3><p>Restaurant total: ${money(original.totalCents, options.source)}</p>${paymentMessage ? `<p class="error">${escapeHtml(paymentMessage)}</p>` : `<ul>${settlementLines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>`}` : ''}
       <p class="muted">${escapeHtml(rateState.label)}. Cent rounding keeps all shares equal to the total.</p>`;
     $('#save-meal').disabled = $('#copy-summary').disabled = false;
   } catch (error) {
@@ -385,6 +396,7 @@ window.addEventListener('beforeunload', event => {
   if (isDirty()) { event.preventDefault(); event.returnValue = ''; }
 });
 window.addEventListener('storage', event => {
+  if (event.key === GroupStorage.key || event.key === null) refreshSettlementUI();
   if (!savedRecord || (event.key !== MealStorage.key && event.key !== null)) return;
   try {
     const fresh = MealStorage.read().find(record => record.id === currentId);
@@ -393,6 +405,7 @@ window.addEventListener('storage', event => {
   staleMeal = true; refreshSettlementUI();
   notice('This meal changed in another tab. Reopen it from History before continuing.');
 });
+window.addEventListener('meal-ownership-changed', () => { if (hasCalculated) calculate(); else refreshSettlementUI(); });
 $('#num-people').addEventListener('input', () => peopleRows());
 form.addEventListener('input', () => {
   if (restoring) return;

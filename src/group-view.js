@@ -22,6 +22,7 @@ function createGroupView({ panel, money, onDeactivate, onPaid, onUndo }) {
     $('#group-open').disabled = !records.length;
   }
   function expenseDetails(parent, expense, group) {
+    if (expense.source) element('p', `Imported snapshot: ${expense.source.snapshot.data.title || 'Shared meal'} · Source meal ID: ${expense.source.mealId} · Imported: ${new Date(expense.source.importedAt).toLocaleString()}. The original tracker is read-only; later source edits do not update this expense.`, parent).className = 'muted';
     element('p', `Date: ${expense.date ?? 'Date not recorded'} · Total: ${money(expense.totalCents, group.currency)} ${group.currency}`, parent);
     if (expense.voidedAt !== null) element('p', 'Removed expense — retained for history', parent);
     if (expense.calculation) element('p', `Split: ${{ equal: 'Evenly', custom: 'Custom percentages', items: 'By items' }[expense.calculation.mode]}`, parent);
@@ -105,6 +106,7 @@ function createGroupView({ panel, money, onDeactivate, onPaid, onUndo }) {
       const row = element('li', '', history); row.className = 'reimbursement-row'; row.dataset.reimbursementId = payment.id;
       element('strong', `${memberName(group, payment.fromId)} → ${memberName(group, payment.toId)} · ${amount(payment.cents)} · ${payment.undoneAt === null ? 'Paid' : 'Undone'}`, row);
       element('p', `Completed: ${new Date(payment.completedAt).toLocaleString()}`, row).className = 'muted';
+      if (payment.source) element('p', `Imported completed payment from meal ${payment.source.mealId}. Original amount, direction and completion time preserved.`, row).className = 'muted';
       if (payment.undoneAt !== null) element('p', `Undone: ${new Date(payment.undoneAt).toLocaleString()}`, row).className = 'muted';
       if (payment.planRevision) element('p', `Recorded from plan for revision ${payment.planRevision}. That suggestion is historical.`, row).className = 'muted';
       const button = element('button', payment.undoneAt === null ? 'Undo' : 'Undone', row); button.type = 'button'; button.dataset.groupUndo = payment.id;

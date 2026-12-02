@@ -222,8 +222,8 @@ hr { border: 0; border-top: 1px solid #cbb99e; margin: 20px 0; }
 .group-card > summary, .group-card details > summary { cursor: pointer; }
 .group-card form { margin-top: 12px; }
 .group-member-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 8px 0; }
-.group-member-row button { padding: 8px 12px; border: 2px solid #3d3028; border-radius: 6px; background: #d2a34a; color: #3d3028; font: inherit; cursor: pointer; }
-.group-member-row button:hover { background: #e0b95f; }
+.group-member-row button, .group-card > button { padding: 8px 12px; border: 2px solid #3d3028; border-radius: 6px; background: #d2a34a; color: #3d3028; font: inherit; cursor: pointer; }
+.group-member-row button:hover, .group-card > button:hover { background: #e0b95f; }
 .group-editor-row { display: grid; gap: 8px; margin: 12px 0; }
 #group-expense-fields { display: grid; gap: 8px; }
 #group-amount-field, .group-percent-field { display: grid; gap: 8px; }

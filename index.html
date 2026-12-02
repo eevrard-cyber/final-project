@@ -20,6 +20,7 @@
   <script src="src/settlement-view.js" defer></script>
   <script src="src/app.js" defer></script>
   <script src="src/group-view.js" defer></script>
+  <script src="src/group-import-ui.js" defer></script>
   <script src="src/group-app.js" defer></script>
 </head>
 <body>
@@ -345,6 +346,19 @@
         <div id="group-workspace" hidden>
           <h3 id="group-heading"></h3>
           <p id="group-overview"></p>
+          <section class="group-card" aria-label="Import saved meal">
+            <h3>Import a saved meal</h3>
+            <p>Import a fixed snapshot into this group, using its accounting currency. Explicitly map each participant to a different active member. After confirmation, only the group can track its reimbursements; the original meal remains accessible and read-only for reimbursements.</p>
+            <label for="group-import-meal">Saved, calculated meal</label>
+            <select id="group-import-meal"></select>
+            <button type="button" id="group-import-load">Load saved meals</button>
+            <div id="group-import-mapping"></div>
+            <button type="button" id="group-import-preview">Preview import</button>
+            <div id="group-import-summary" aria-live="polite"></div>
+            <label class="check-label"><input type="checkbox" id="group-import-agree"> I confirm this snapshot import and transfer reimbursement tracking to this group.</label>
+            <button type="button" id="group-import-confirm">Confirm import</button>
+            <p id="group-import-status" role="status"></p>
+          </section>
           <section class="group-card" aria-label="Group members">
             <h3>Members</h3>
             <p class="muted">Only active members can join new expenses. Deactivating someone preserves their history and outstanding balance.</p>

@@ -4,6 +4,109 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
 const root = path.join(__dirname, '..'), groupKey = 'split-the-cost.groups.v1', mealKey = 'split-the-cost.meals.v1';
+function importPage({ paid = true, currency = 'USD' } = {}) {
+  const p = page();
+  p.$('#demo-meal').click(); p.$('#save-meal').click();
+  if (paid) p.$('[data-transfer-id]').click();
+  p.create('Import destination', currency);
+  ['Hank', 'Emelie', 'Alyssa'].forEach(p.member);
+  p.$('#group-import-load').click();
+  const meal = JSON.parse(p.window.localStorage.getItem(mealKey))[0];
+  p.$('#group-import-meal').value = meal.id;
+  p.$('#group-import-meal').dispatchEvent(new p.window.Event('change'));
+  p.map = () => [...p.window.document.querySelectorAll('[data-import-participant]')].forEach((field, i) => {
+    field.value = p.saved()[0].data.members[i].id; field.dispatchEvent(new p.window.Event('change'));
+  });
+  p.confirmImport = () => { p.$('#group-import-agree').click(); p.$('#group-import-confirm').click(); };
+  return p;
+}
+
+test('import requires explicit mappings even with matching names, preview and ownership confirmation', () => {
+  const p = importPage(), { $, window } = p;
+  const before = window.localStorage.getItem(mealKey);
+  assert.equal([...window.document.querySelectorAll('[data-import-participant]')].length, 3);
+  assert.ok([...window.document.querySelectorAll('[data-import-participant]')].every(field => field.value === ''));
+  $('#group-import-preview').click(); assert.match($('#group-import-status').textContent, /Explicitly map/);
+  p.map(); $('#group-import-preview').click();
+  assert.match($('#group-import-summary').textContent, /paid restaurant \$57.50; allocated share \$25.30/);
+  assert.match($('#group-import-summary').textContent, /1 completed.*1 unpaid/);
+  assert.match($('#group-import-summary').textContent, /Completed reimbursement/);
+  assert.equal($('#group-import-confirm').disabled, true);
+  p.confirmImport();
+  assert.equal(p.saved()[0].data.expenses.length, 1); assert.equal(p.saved()[0].data.reimbursements.length, 1);
+  assert.equal(window.localStorage.getItem(mealKey), before);
+  assert.match($('#group-import-status').textContent, /now managed only/);
+  assert.match($('#group-expenses').textContent, /Imported snapshot/);
+  assert.match($('#group-settlement').textContent, /Imported completed payment/);
+  $('[data-panel="calculator-panel"]').click();
+  assert.match($('#reimbursement-tracker').textContent, /Import destination.*read-only/);
+  assert.ok([...window.document.querySelectorAll('[data-transfer-id]')].every(button => button.disabled));
+  assert.match($('#results').textContent, /Original settlement snapshot/);
+  p.dom.window.close();
+});
+
+test('imported meal stays accessible and read-only after refresh and group undo', () => {
+  const p = importPage(); p.map(); p.$('#group-import-preview').click(); p.confirmImport();
+  p.$('[data-group-undo]').click();
+  assert.equal(p.saved()[0].data.reimbursements[0].undoneAt !== null, true);
+  const fresh = page({ [groupKey]: p.window.localStorage.getItem(groupKey), [mealKey]: p.window.localStorage.getItem(mealKey) });
+  fresh.$('[data-panel="history-panel"]').click(); fresh.$('#history-list button').click();
+  assert.match(fresh.$('#reimbursement-tracker').textContent, /read-only/);
+  assert.equal(fresh.$('[data-transfer-id]').disabled, true);
+  fresh.fill('#meal-title', 'Renamed original'); fresh.$('#save-meal').click();
+  assert.equal(JSON.parse(fresh.window.localStorage.getItem(mealKey))[0].data.title, 'Renamed original');
+  assert.equal(fresh.saved()[0].data.expenses[0].title, 'Friday dinner');
+  fresh.dom.window.close(); p.dom.window.close();
+});
+
+test('import preview invalidates when mapping changes, and currency mismatch has no write', () => {
+  const p = importPage(); p.map(); p.$('#group-import-preview').click();
+  const field = p.$('[data-import-participant]'); field.value = ''; field.dispatchEvent(new p.window.Event('change'));
+  assert.equal(p.$('#group-import-confirm').disabled, true); assert.equal(p.$('#group-import-summary').textContent, '');
+  assert.equal(p.saved()[0].data.expenses.length, 0); p.dom.window.close();
+  const euro = importPage({ currency: 'EUR' });
+  assert.match(euro.$('#group-import-status').textContent, /currency must match/);
+  assert.equal(euro.$('#group-import-preview').disabled, true); assert.equal(euro.saved()[0].data.expenses.length, 0);
+  euro.dom.window.close();
+});
+
+test('stale source or group rejects confirmation and leaves source tracking available', () => {
+  for (const target of ['source', 'group']) {
+    const p = importPage({ paid: false }); p.map(); p.$('#group-import-preview').click();
+    const key = target === 'source' ? mealKey : groupKey, raw = JSON.parse(p.window.localStorage.getItem(key));
+    if (target === 'source') raw[0].data.title = 'Changed elsewhere'; else raw.groups[0].revision++;
+    p.window.localStorage.setItem(key, JSON.stringify(raw)); const source = p.window.localStorage.getItem(mealKey);
+    p.confirmImport();
+    assert.match(p.$('#group-import-status').textContent, /Import failed/);
+    assert.equal(p.saved()[0].data.expenses.length, 0); assert.equal(p.window.localStorage.getItem(mealKey), source);
+    assert.doesNotMatch(p.$('#reimbursement-tracker').textContent, /read-only/);
+    p.dom.window.close();
+  }
+});
+
+test('quota failure leaves import source unowned and retry requires a fresh preview', () => {
+  const p = importPage(); p.map(); p.$('#group-import-preview').click();
+  const before = p.window.localStorage.getItem(mealKey), original = p.window.Storage.prototype.setItem;
+  p.window.Storage.prototype.setItem = function(key, value) { if (key === groupKey) throw new Error('Quota exceeded'); original.call(this, key, value); };
+  p.confirmImport(); assert.match(p.$('#group-import-status').textContent, /Import failed/);
+  assert.equal(p.saved()[0].data.expenses.length, 0); assert.equal(p.window.localStorage.getItem(mealKey), before);
+  assert.equal(p.$('#group-import-confirm').disabled, true);
+  assert.equal(p.$('[data-transfer-id]').disabled, false);
+  p.window.Storage.prototype.setItem = original;
+  p.$('#group-import-preview').click(); p.confirmImport(); assert.equal(p.saved()[0].data.expenses.length, 1);
+  p.dom.window.close();
+});
+
+test('source ownership storage events suspend tracking without breaking meal calculation', () => {
+  const p = importPage({ paid: false });
+  p.window.localStorage.setItem(groupKey, '{bad');
+  p.window.dispatchEvent(new p.window.StorageEvent('storage', { key: groupKey }));
+  assert.match(p.$('#reimbursement-tracker').textContent, /Cannot verify group ownership/);
+  assert.equal(p.$('[data-transfer-id]').disabled, true);
+  p.fill('#meal-title', 'Still usable');
+  assert.match(p.$('#results').textContent, /Total: \$57.50/);
+  p.dom.window.close();
+});
 function page(initial = {}) {
   const dom = new JSDOM(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), { url: 'http://localhost:8000', runScripts: 'outside-only' });
   const { window } = dom; window.structuredClone = structuredClone; window.confirm = () => true;

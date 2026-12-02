@@ -6,6 +6,7 @@ function createGroupsApp() {
   const form = $('#group-expense-form');
   let records = [], current = null, preview = null, cleanEditor = '', stale = false, storageBroken = false, nextItem = 1;
   let settlementPlan = null;
+  let importUI = null;
   const money = (cents, currency) => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(cents / 100);
   const view = createGroupView({ panel, money, onDeactivate: deactivateMember, onPaid: confirmReimbursement, onUndo: undoReimbursement });
   for (const selector of ['#group-create-form', '#group-member-form', '#group-open-form', '#group-expense-form']) $(selector).noValidate = true;
@@ -39,6 +40,7 @@ function createGroupsApp() {
     $('#group-expense-save').disabled = blocked || !preview || preview.snapshot !== editorSnapshot();
     $('#group-expense-help').textContent = !active ? 'Add an active member before entering an expense.' : `All amounts and payer contributions use ${current.data.currency}. Include taxes in the amount or item prices.`;
     view.renderSettlement(current, settlementPlan, { outdated: stale || storageBroken, disabled: blocked || draftDirty(), hasDraft: draftDirty() });
+    importUI?.availability();
   }
   function clearPreview() {
     preview = null; view.renderPreview(null); availability();
@@ -143,6 +145,7 @@ function createGroupsApp() {
     settlementPlan = record ? GroupSettlement.create(record) : null;
     view.renderSelected(current, current ? GroupCalculations.summarize(current.data).totalExpenseCents : 0);
     view.renderGroups(records, current?.id); resetEditor(keepMemberName);
+    importUI?.reset();
   }
   function committed(record, keepMemberName = false) {
     const index = records.findIndex(item => item.id === record.id);
@@ -283,6 +286,8 @@ function createGroupsApp() {
   window.addEventListener('beforeunload', event => {
     if (draftDirty() || $('#group-name').value || $('#group-currency').value !== 'USD') { event.preventDefault(); event.returnValue = ''; }
   });
+  importUI = createGroupImportUI({ panel, getRecord: () => current, blocked: () => stale || storageBroken,
+    hasDraft: draftDirty, onImported: committed });
   view.renderSelected(null); availability();
 }
 createGroupsApp();
