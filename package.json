@@ -1,0 +1,15 @@
+{
+  "name": "split-the-cost",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A browser-based shared meal calculator",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": "^22.13.0 || >=24.0.0"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1"
+  }
+}

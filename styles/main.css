@@ -1,0 +1,206 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin:       0;
+  padding:      28px 16px;
+  background:   #f5eddf;
+  color:        #3d3028;
+  font-family: "Courier New", monospace;
+}
+
+.window {
+  max-width:     1200px;
+  margin:        0 auto;
+  overflow:      hidden;
+  background:    #fffaf1;
+  border:        2px solid #3d3028;
+  border-radius: 16px;
+  box-shadow:    6px 6px 0 #d8c7ad;
+}
+
+.titlebar {
+  padding:    12px;
+  background: #a64f35;
+  color:      #fffaf1;
+}
+
+.tabs {
+  display: flex;
+  gap:     8px;
+}
+
+.tabs button,
+form button {
+  padding:       8px 12px;
+  border:        2px solid #3d3028;
+  border-radius: 6px;
+  background:    #d2a34a;
+  color:         #3d3028;
+  font:          inherit;
+  cursor:        pointer;
+}
+
+.tabs button:hover,
+form button:hover {
+  background: #e0b95f;
+}
+
+.toolbar {
+  padding:     8px 12px;
+  background: #3d3028;
+  color:      #f5eddf;
+}
+
+.content-grid {
+  display:               grid;
+  grid-template-columns: 190px minmax(0, 1fr) 190px;
+  gap:                   12px;
+  align-items:           start;
+  padding:               12px;
+}
+
+.sidebar,
+.workspace,
+.tags {
+  min-width:     0;
+  padding:       16px;
+  border:        1px solid #cbb99e;
+  border-radius: 12px;
+  background:    #fffaf1;
+}
+
+h1,
+h2,
+.section-heading {
+  color: #a64f35;
+}
+
+.section-heading {
+  display:         flex;
+  justify-content: space-between;
+  gap:             12px;
+}
+
+form {
+  display: grid;
+  gap:     8px;
+}
+
+input {
+  width:         100%;
+  padding:       8px;
+  border:        1px solid #cbb99e;
+  border-radius: 6px;
+  background:    #fffdf8;
+  color:         #3d3028;
+  font:          inherit;
+}
+
+#results {
+  margin-top: 20px;
+}
+
+.poem {
+  line-height: 1.5;
+}
+
+.poem span {
+  display:       block;
+  margin-bottom: 0.6em;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.statusbar {
+  padding:     8px 12px;
+  background: #e8dcc8;
+  color:      #3d3028;
+}
+
+@media (max-width: 800px) {
+  .content-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.currency-button {
+  display:       block;
+  width:         100%;
+  margin:        8px 0;
+  padding:       8px;
+  border:        1px solid #cbb99e;
+  border-radius: 6px;
+  background:    #f5eddf;
+  color:         #3d3028;
+  font:          inherit;
+  cursor:        pointer;
+}
+
+.currency-button[aria-pressed="true"] {
+  background:   #d2a34a;
+  border-color: #a64f35;
+}
+
+/* Additions for new features; the original layout and styling above are preserved. */
+.tabs, .actions { flex-wrap: wrap; }
+.actions { display: flex; gap: 8px; margin: 12px 0; }
+.actions button, #refresh-rates, .history-card button {
+  padding: 8px 12px;
+  border: 2px solid #3d3028;
+  border-radius: 6px;
+  background: #d2a34a;
+  color: #3d3028;
+  font: inherit;
+  cursor: pointer;
+}
+.actions button:hover, #refresh-rates:hover, .history-card button:hover { background: #e0b95f; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+select, textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #cbb99e;
+  border-radius: 6px;
+  background: #fffdf8;
+  color: #3d3028;
+  font: inherit;
+}
+fieldset { min-width: 0; margin: 8px 0; padding: 12px; border: 1px solid #cbb99e; border-radius: 6px; }
+#people-rows, #percentage-inputs, #payment-rows, .item-row { display: grid; gap: 8px; }
+.item-row { padding: 12px 0; margin-bottom: 12px; border-bottom: 1px solid #cbb99e; }
+.check-label { display: flex; align-items: center; gap: 8px; }
+input[type=checkbox] { width: auto; }
+input:disabled { opacity: .5; }
+.error, #form-error { color: #9b241b; font-weight: bold; }
+.muted, #rate-status { font-size: .875rem; line-height: 1.5; }
+#results, .history-card { overflow-wrap: anywhere; }
+.history-card { padding: 12px 0; border-bottom: 1px solid #cbb99e; }
+.history-card button { margin-right: 8px; }
+#copy-fallback { min-height: 240px; }
+a { color: #a64f35; }
+hr { border: 0; border-top: 1px solid #cbb99e; margin: 20px 0; }
+:focus-visible { outline: 3px solid #a64f35; outline-offset: 3px; }
+
+/* Secondary pages keep the original theme without calculator sidebars. */
+.content-grid.secondary-page { grid-template-columns: minmax(0, 1fr); }
+.item-error { color: #9b241b; font-weight: bold; }
+.item-row[aria-invalid="true"] { border-left: 3px solid #9b241b; padding-left: 10px; }
+.item-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+#item-undo { margin-top: 12px; }
+.split-details { margin: 12px 0; padding: 8px; border: 1px solid #cbb99e; border-radius: 6px; }
+.split-details summary { cursor: pointer; }
+
+/* Reading corner additions use the team's existing type and palette. */
+#poem-reader { max-width: 760px; margin: 24px auto 0; }
+.reading-note { line-height: 1.6; padding: 12px; border-left: 3px solid #d2a34a; background: #f5eddf; }
+.herrick-poem span:nth-child(even) { padding-left: 2em; }
+#poem-reader .poem { overflow-wrap: anywhere; }
+
+/* On phones, start with the meal form rather than the currency sidebar. */
+@media (max-width: 800px) {
+  .workspace { grid-row: 1; }
+}

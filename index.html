@@ -4,21 +4,31 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Bill Splitter</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="styles/main.css">
+  <script src="src/calculator.js" defer></script>
+  <script src="src/items.js" defer></script>
+  <script src="src/people.js" defer></script>
+  <script src="src/storage.js" defer></script>
+  <script src="src/rates.js" defer></script>
+  <script src="src/history.js" defer></script>
+  <script src="src/poetry.js" defer></script>
+  <script src="src/app.js" defer></script>
 </head>
 <body>
   <main class="window">
     <header class="titlebar">
-      <nav class="tabs">
+      <nav class="tabs" aria-label="Main navigation">
         <button type="button" data-panel="calculator-panel">Calculator</button>
         <button type="button" data-panel="text-panel">Text</button>
+        <button type="button" data-panel="history-panel">History</button>
+        <button type="button" data-panel="help-panel">How to use</button>
       </nav>
     </header>
 
     <div class="content-grid">
       <aside class="sidebar">
-        <h2>Currency</h2>
+        <h2>Result Currency</h2>
+        <p>Convert results to:</p>
           <button type="button" class="currency-button"
               data-currency="USD" aria-pressed="true">USD ($)</button>
           <button type="button" class="currency-button"
@@ -27,7 +37,12 @@
               data-currency="CAD" aria-pressed="false">CAD (CA$)</button>
           <button type="button" class="currency-button"
               data-currency="GBP" aria-pressed="false">Pound (£)</button>
-</aside>
+          <button type="button" class="currency-button" data-currency="TWD" aria-pressed="false">TWD (NT$)</button>
+        <hr>
+        <h3>Exchange rates</h3>
+        <p id="rate-status" role="status">Fixed demo rates active.</p>
+        <button type="button" id="refresh-rates">Get latest rates</button>
+        <p class="muted">Daily reference rates from <a href="https://frankfurter.dev/" target="_blank" rel="noreferrer">Frankfurter</a>, not real-time trading prices.</p>
       </aside>
 
       <section class="workspace">
@@ -38,8 +53,13 @@
 
       <h1>Split The Cost</h1>
 
+        <p id="editing-status" role="status"></p>
+        <div class="actions"><button id="new-meal" type="button">New meal</button><button id="demo-meal" type="button">Try a sample</button></div>
         <form id="splitter-form">
-          <label for="bill-amount">Bill Amount (USD, EUR, CAD, GBP):</label>
+          <label for="meal-title">Meal name</label>
+          <input id="meal-title" maxlength="100" placeholder="Friday dinner">
+
+          <label for="bill-amount">Bill Amount:</label>
           <input
             type="number"
             id="bill-amount"
@@ -49,10 +69,21 @@
             required
           >
 
+          <p id="item-total" hidden aria-live="polite"></p>
+          <label for="bill-currency">Original Bill Currency:</label>
+          <select id="bill-currency" name="bill-currency" aria-describedby="currency-help">
+            <option value="USD">USD ($)</option>
+            <option value="EUR">EUR (€)</option>
+            <option value="CAD">CAD (CA$)</option>
+            <option value="GBP">GBP (£)</option>
+            <option value="TWD">TWD (NT$)</option>
+          </select>
+
+          <p id="currency-help" class="muted">Choose the currency printed on the bill. Changing it keeps the entered numbers; it does not convert them. To convert results, use Result Currency.</p>
           <label for="tip-percentage">Tip Percentage (%):</label>
           <input
             type="number"
-            id="tip-percentage"
+            id="tip-percentage" value="15"
             name="tip-percentage"
             min="0"
             step="1"
@@ -62,22 +93,68 @@
           <label for="num-people">Number of People:</label>
           <input
             type="number"
-            id="num-people"
+            id="num-people" value="2"
+            max="100"
             name="num-people"
             min="1"
             step="1"
             required
           >
 
+          <fieldset><legend>Your friends</legend><div id="people-rows"></div></fieldset>
+          <label for="split-mode">Split Method:</label>
+          <select id="split-mode" name="split-mode">
+            <option value="equal">Split evenly</option>
+            <option value="items">Split by items</option>
+            <option value="custom">Custom percentages</option>
+          </select>
+          <fieldset id="items-split" hidden disabled>
+            <legend>Meal items</legend>
+            <p>Enter each item's full price and check the people who shared it. Shared items are divided equally; tip follows each person's meal share.</p>
+            <div id="item-rows"></div>
+            <button type="button" id="add-item">Add item</button>
+            <div id="item-undo" hidden><span role="status">Item removed.</span> <button type="button" id="undo-item">Undo</button></div>
+          </fieldset>
+          <fieldset id="custom-split" hidden disabled>
+            <legend>Each person's share</legend>
+            <p>Percentages apply to the total including tip and must add up to 100%.</p>
+            <button type="button" id="fill-percentages">Fill evenly</button>
+            <div id="percentage-inputs"></div>
+            <p id="percentage-total" aria-live="polite"></p>
+          </fieldset>
+          <label class="check-label"><input type="checkbox" id="track-payments"> Work out who owes whom</label>
+          <fieldset id="payments-panel" disabled hidden>
+            <legend>Who paid the restaurant?</legend>
+            <p id="payments-help">Enter amounts paid, including tip, in the original bill currency. “Paid the whole bill” sets that person’s payment to the total and the others to zero.</p>
+            <p id="payment-total" aria-live="polite"></p>
+            <div id="payment-rows"></div>
+          </fieldset>
+          <p id="form-error" role="alert" hidden></p>
           <button type="submit">CALCULATE</button>
         </form>
 
       <section id="results" aria-live="polite">
           <h2>RESULTS</h2>
+          <p>Enter your bill details to calculate a split.</p>
         </section>
+        <div class="actions"><button id="save-draft" type="button">Save draft</button><button id="save-meal" type="button" disabled>Save meal</button><button id="copy-summary" type="button" disabled>Copy summary</button></div>
+        <p id="action-status" role="status"></p>
+        <textarea id="copy-fallback" aria-label="Summary to copy manually" readonly hidden></textarea>
       </section>
 
       <section id="text-panel" hidden>
+        <h2>At the shared table</h2>
+        <p>A shared meal is more than a shared bill. Take a moment for food, friendship, and poetry.</p>
+        <label for="poem-select">Choose a poem</label>
+        <select id="poem-select" aria-controls="poem-reader">
+          <option value="jonson">Inviting a Friend to Supper — Ben Jonson</option>
+          <option value="aldrich">The Menu — Thomas Bailey Aldrich</option>
+          <option value="herrick">A Thanksgiving to God, for his House — Robert Herrick</option>
+        </select>
+        <p id="poem-status" class="muted" role="status">Poem 1 of 3</p>
+        <div id="poem-reader">
+          <article id="poem-jonson">
+            <p class="reading-note">An invitation that values good company as much as the meal itself. The original poem chosen by our team is preserved below.</p>
           <h2>Inviting a Friend to Supper by Ben Jonson</h2>
               <p class="poem">
 <span>Tonight, grave Sir, both my poor house, and I</span>
@@ -123,11 +200,127 @@
 <span>Shall make us sad next morning or affright</span>
 <span>The liberty that we’ll enjoy tonight.</span>
             </p>
+          </article>
+          <article id="poem-aldrich" hidden>
+            <h2>The Menu</h2>
+            <p>By Thomas Bailey Aldrich</p>
+            <p class="reading-note">A cheerful invitation to dinner, from soup and cheese to coffee and conversation. The closing guest list playfully brings great writers to the table through their books, pairing good food with literary company.</p>
+            <div class="poem">
+              <span>I beg you come to-night and dine.</span>
+              <span>A welcome waits you, and sound wine—</span>
+              <span>The Roederer chilly to a charm,</span>
+              <span>As Juno’s breath the claret warm,</span>
+              <span>The sherry of an ancient brand.</span>
+              <span>No Persian pomp, you understand—</span>
+              <span>A soup, a fish, two meats, and then</span>
+              <span>A salad fit for aldermen</span>
+              <span>(When alderman, alas, the days!</span>
+              <span>Were really worth their mayonnaise);</span>
+              <span>A dish of grapes whose clusters won</span>
+              <span>Their bronze in Carolinian sun;</span>
+              <span>Next, cheese—for you the Neufchâtel,</span>
+              <span>A bit of Cheshire likes me well;</span>
+              <span>Café au lait or coffee black,</span>
+              <span>With Kirsch or Kümmel or Cognac</span>
+              <span>(The German band in Irving Place</span>
+              <span>By this time purple in the face);</span>
+              <span>Cigars and pipes. These being through,</span>
+              <span>Friends shall drop in, a very few—</span>
+              <span>Shakespeare and Milton, and no more.</span>
+              <span>When these are guests I bolt the door,</span>
+              <span>With Not at Home to any one</span>
+              <span>Excepting Alfred Tennyson.</span>
+            </div>
+            <p class="muted">Text source: <a href="https://www.poeticous.com/thomas-bailey-aldrich/the-menu" target="_blank" rel="noreferrer">The Menu — Poeticous</a>.</p>
+          </article>
+          <article id="poem-herrick" hidden>
+            <h2>A Thanksgiving to God, for his House</h2>
+            <p>By Robert Herrick</p>
+            <p class="reading-note">A religious poem of gratitude for shelter, simple food, and the ability to welcome others. Small comforts become reasons to give thanks.</p>
+            <div class="poem herrick-poem">
+              <span>Lord, Thou hast given me a cell</span>
+              <span>Wherein to dwell,</span>
+              <span>A little house, whose humble roof</span>
+              <span>Is weather-proof:</span>
+              <span>Under the spars of which I lie</span>
+              <span>Both soft, and dry;</span>
+              <span>Where Thou my chamber for to ward</span>
+              <span>Hast set a guard</span>
+              <span>Of harmless thoughts, to watch and keep</span>
+              <span>Me, while I sleep.</span>
+              <span>Low is my porch, as is my fate,</span>
+              <span>Both void of state;</span>
+              <span>And yet the threshold of my door</span>
+              <span>Is worn by th' poor,</span>
+              <span>Who thither come and freely get</span>
+              <span>Good words, or meat.</span>
+              <span>Like as my parlour, so my hall</span>
+              <span>And kitchen's small;</span>
+              <span>A little buttery, and therein</span>
+              <span>A little bin,</span>
+              <span>Which keeps my little loaf of bread</span>
+              <span>Unchipp'd, unflead;</span>
+              <span>Some brittle sticks of thorn or briar</span>
+              <span>Make me a fire,</span>
+              <span>Close by whose living coal I sit,</span>
+              <span>And glow like it.</span>
+              <span>Lord, I confess too, when I dine,</span>
+              <span>The pulse is Thine,</span>
+              <span>And all those other bits, that be</span>
+              <span>There plac'd by Thee;</span>
+              <span>The worts, the purslain, and the mess</span>
+              <span>Of water-cress,</span>
+              <span>Which of Thy kindness Thou hast sent;</span>
+              <span>And my content</span>
+              <span>Makes those, and my beloved beet,</span>
+              <span>To be more sweet.</span>
+              <span>'Tis Thou that crown'st my glittering hearth</span>
+              <span>With guiltless mirth;</span>
+              <span>And giv'st me wassail-bowls to drink,</span>
+              <span>Spic'd to the brink.</span>
+              <span>Lord, 'tis Thy plenty-dropping hand</span>
+              <span>That soils my land;</span>
+              <span>And giv'st me, for my bushel sown,</span>
+              <span>Twice ten for one;</span>
+              <span>Thou mak'st my teeming hen to lay</span>
+              <span>Her egg each day;</span>
+              <span>Besides my healthful ewes to bear</span>
+              <span>Me twins each year;</span>
+              <span>The while the conduits of my kine</span>
+              <span>Run cream, for wine.</span>
+              <span>All these, and better, Thou dost send</span>
+              <span>Me, to this end,</span>
+              <span>That I should render, for my part,</span>
+              <span>A thankful heart,</span>
+              <span>Which, fir'd with incense, I resign,</span>
+              <span>As wholly Thine;</span>
+              <span>But the acceptance, that must be,</span>
+              <span>My Christ, by Thee.</span>
+            </div>
+            <p class="muted">Text source: <a href="https://rpo.library.utoronto.ca/content/thanksgiving-god-his-house" target="_blank" rel="noreferrer">University of Toronto, Representative Poetry Online</a>. First published in 1648.</p>
+          </article>
+        </div>
         </section>
+
+      <section id="history-panel" hidden>
+        <h2>Saved meals</h2>
+        <p>Saved on this browser only. Open a meal to edit it; saving again updates that record.</p>
+        <div id="history-list"></div>
+      </section>
+      <section id="help-panel" hidden>
+        <h2>A fair split, in a few steps</h2>
+        <ol><li>Name your meal and add your friends.</li>
+          <li>Split evenly, by percentages, or by individual/shared meal items.</li>
+          <li>Add tip, then calculate. Shared item prices are divided equally among the checked people.</li>
+          <li>Optionally record who paid the restaurant. Payments must match the total, including tip.</li>
+          <li>Save your meal or copy the summary to your group chat.</li></ol>
+        <p>Settlement transfers use the original bill currency. Display conversions are estimates using the indicated reference rates. Fractions of a cent are allocated so shares add up exactly.</p>
+        <p>History stays in this browser and is lost if its site data is cleared. It does not sync to other devices.</p>
+      </section>
       </section>
 
      <aside class="tags">
-        <h2>For any occassion</h2>
+        <h2>For any occasion</h2>
         <p>Birthdays</p>
         <p>Anniversaries</p>
         <p>Holidays</p>
