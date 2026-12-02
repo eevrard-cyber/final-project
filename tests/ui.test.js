@@ -9,7 +9,7 @@ function page() {
   const { window } = dom;
   window.structuredClone = structuredClone;
   window.confirm = () => true;
-  window.eval(['calculator', 'items', 'people', 'storage', 'rates', 'history', 'poetry', 'app'].map(file => fs.readFileSync(path.join(root, `src/${file}.js`), 'utf8')).join('\n'));
+  window.eval(['calculator', 'settlement', 'items', 'people', 'storage', 'rates', 'history', 'poetry', 'app'].map(file => fs.readFileSync(path.join(root, `src/${file}.js`), 'utf8')).join('\n'));
   const $ = selector => window.document.querySelector(selector);
   const input = (selector, value) => { $(selector).value = value; $(selector).dispatchEvent(new window.Event('input', { bubbles: true })); };
   return { dom, window, $, input };
