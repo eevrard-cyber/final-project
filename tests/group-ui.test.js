@@ -310,3 +310,162 @@ test('expense operations preserve a separately typed member name and unsaved fie
   const clean = new window.Event('beforeunload', { cancelable: true }); window.dispatchEvent(clean); assert.equal(clean.defaultPrevented, false);
   dom.window.close();
 });
+
+const paidButton = p => p.$('#group-settlement [data-group-transfer]');
+const undoButton = p => p.$('#group-settlement [data-group-undo]');
+function savedExpense(p) { prepare(p); p.submit('#group-expense-form'); p.$('#group-expense-save').click(); }
+
+test('group balances and suggestions reflect only saved expenses and sum to zero', () => {
+  const p = expensePage(); prepare(p); p.submit('#group-expense-form');
+  assert.equal(p.$('#group-settlement').textContent.includes('Outstanding reimbursements: $0.00 USD'), true);
+  assert.equal(p.saved()[0].data.reimbursements.length, 0);
+  p.$('#group-expense-save').click();
+  const balances = [...p.$('#group-settlement').querySelectorAll('[data-balance-cents]')].map(row => Number(row.dataset.balanceCents));
+  assert.deepEqual(balances, [-3000, -3000, 6000]); assert.equal(balances.reduce((a, b) => a + b), 0);
+  assert.match(p.$('#group-settlement').textContent, /Suggested transfers \(not payments\)/);
+  assert.equal(p.saved()[0].data.reimbursements.length, 0);
+  p.dom.window.close();
+});
+
+test('Paid and Undo auto-save, preserve history, prevent repeated clicks and restore balances', () => {
+  const p = expensePage(); savedExpense(p);
+  const button = paidButton(p), initial = p.saved()[0]; button.click(); button.click();
+  const paid = p.saved()[0]; assert.equal(paid.data.reimbursements.length, 1);
+  assert.match(p.$('#group-settlement').textContent, /Outstanding reimbursements: \$30.00 USD/);
+  assert.match(p.$('#group-settlement').textContent, /Recorded reimbursements.*Paid/);
+  assert.equal(p.window.document.activeElement.id, 'group-settlement-heading');
+  undoButton(p).click();
+  const undone = p.saved()[0].data.reimbursements[0];
+  assert.equal(undone.cents, paid.data.reimbursements[0].cents);
+  assert.equal(undone.completedAt, paid.data.reimbursements[0].completedAt); assert.ok(undone.undoneAt);
+  assert.match(p.$('#group-settlement').textContent, /Outstanding reimbursements: \$60.00 USD/);
+  assert.match(p.$('#group-settlement').textContent, /Undone:/); assert.equal(undoButton(p).disabled, true);
+  assert.deepEqual(p.saved()[0].data.expenses, initial.data.expenses);
+  p.dom.window.close();
+});
+
+test('reopening and refresh retain payment provenance and active/undone statuses', () => {
+  const p = expensePage(); savedExpense(p); paidButton(p).click();
+  const raw = p.window.localStorage.getItem(groupKey), original = p.saved()[0].data.reimbursements;
+  const fresh = page({ [groupKey]: raw }); fresh.$('[data-panel="groups-panel"]').click(); fresh.submit('#group-open-form');
+  assert.match(fresh.$('#group-settlement').textContent, /Outstanding reimbursements: \$30.00 USD/);
+  assert.deepEqual(fresh.saved()[0].data.reimbursements, original);
+  undoButton(fresh).click(); assert.equal(fresh.saved()[0].data.reimbursements.length, 1);
+  assert.ok(fresh.saved()[0].data.reimbursements[0].undoneAt);
+  fresh.dom.window.close(); p.dom.window.close();
+});
+
+test('new expenses remain available after reimbursements and never replace earlier payment records', () => {
+  const p = expensePage(); savedExpense(p);
+  while (paidButton(p)) paidButton(p).click();
+  const history = p.saved()[0].data.reimbursements;
+  assert.match(p.$('#group-settlement').textContent, /Current balances are settled/);
+  assert.equal(p.$('#group-expense-fields').disabled, false);
+  prepare(p, { amount: '40', participants: [1, 2], payers: [[1, '40']] });
+  p.submit('#group-expense-form'); p.$('#group-expense-save').click();
+  assert.deepEqual(p.saved()[0].data.reimbursements, history);
+  assert.match(p.$('#group-settlement').textContent, /Outstanding reimbursements: \$20.00 USD/);
+  assert.match(p.$('.group-suggestions').textContent, /Cara → Bob.*20.00 USD/);
+  p.dom.window.close();
+});
+
+test('inactive debtors and creditors remain visible and can be settled even when no members are active', () => {
+  const p = expensePage(); savedExpense(p);
+  for (const member of p.members) p.$(`[data-deactivate-member="${member.id}"]`).click();
+  assert.equal(p.$('#group-expense-fields').disabled, true);
+  assert.match(p.$('#group-settlement').textContent, /Alice \(inactive\).*Owes/);
+  assert.equal(paidButton(p).disabled, false);
+  while (paidButton(p)) paidButton(p).click();
+  assert.match(p.$('#group-settlement').textContent, /Current balances are settled/);
+  assert.equal(p.saved()[0].data.members.length, 3);
+  p.dom.window.close();
+});
+
+test('unsaved member and expense fields suspend settlement actions without losing entered values', () => {
+  const p = expensePage(); savedExpense(p);
+  p.fill('#group-member-name', 'Unsaved'); assert.equal(paidButton(p).disabled, true);
+  p.fill('#group-member-name', ''); assert.equal(paidButton(p).disabled, false);
+  p.fill('#group-expense-title', 'Unsaved expense'); assert.equal(paidButton(p).disabled, true);
+  assert.match(p.$('#group-settlement').textContent, /Save or clear unsaved/);
+  p.$('#group-expense-clear').click(); assert.equal(paidButton(p).disabled, false);
+  p.dom.window.close();
+});
+
+test('external revisions label suggestions superseded and prevent Paid/Undo until reload', () => {
+  const p = expensePage(); savedExpense(p); paidButton(p).click();
+  const external = JSON.parse(p.window.localStorage.getItem(groupKey)); external.groups[0].revision++; external.groups[0].data.name = 'External';
+  const raw = JSON.stringify(external); p.window.localStorage.setItem(groupKey, raw);
+  p.window.dispatchEvent(new p.window.StorageEvent('storage', { key: groupKey }));
+  assert.match(p.$('#group-settlement').textContent, /Superseded plan/);
+  assert.equal(paidButton(p).disabled, true); assert.equal(undoButton(p).disabled, true);
+  assert.equal(p.window.localStorage.getItem(groupKey), raw);
+  p.$('#groups-reload').click(); assert.equal(paidButton(p).disabled, false); assert.equal(undoButton(p).disabled, false);
+  p.dom.window.close();
+});
+
+test('stale Paid writes are rejected even before a storage event arrives', () => {
+  const p = expensePage(); savedExpense(p);
+  const external = JSON.parse(p.window.localStorage.getItem(groupKey)); external.groups[0].revision++;
+  const raw = JSON.stringify(external); p.window.localStorage.setItem(groupKey, raw);
+  paidButton(p).click();
+  assert.match(p.$('#group-error').textContent, /another tab/);
+  assert.match(p.$('#group-settlement').textContent, /Superseded/);
+  assert.equal(p.window.localStorage.getItem(groupKey), raw);
+  p.dom.window.close();
+});
+
+test('quota errors show neither false Paid nor false Undo and allow safe retries', () => {
+  const p = expensePage(); savedExpense(p);
+  const setItem = p.window.Storage.prototype.setItem, raw = p.window.localStorage.getItem(groupKey);
+  p.window.Storage.prototype.setItem = () => { throw new Error('Quota exceeded'); };
+  paidButton(p).click(); assert.match(p.$('#group-error').textContent, /Quota/);
+  assert.equal(p.window.localStorage.getItem(groupKey), raw); assert.equal(paidButton(p).disabled, false);
+  p.window.Storage.prototype.setItem = setItem; paidButton(p).click();
+  const paid = p.window.localStorage.getItem(groupKey);
+  p.window.Storage.prototype.setItem = () => { throw new Error('Quota exceeded'); };
+  undoButton(p).click(); assert.equal(p.window.localStorage.getItem(groupKey), paid);
+  assert.equal(p.saved()[0].data.reimbursements[0].undoneAt, null);
+  assert.equal(undoButton(p).disabled, false);
+  p.window.Storage.prototype.setItem = setItem; undoButton(p).click();
+  assert.ok(p.saved()[0].data.reimbursements[0].undoneAt);
+  p.dom.window.close();
+});
+
+test('Try a sample creates a separate group and fills a valid ready-to-preview expense', () => {
+  const p = page(); p.create('Original'); const original = structuredClone(p.saved()[0]);
+  p.$('#group-demo').click();
+  assert.equal(p.saved().length, 2); assert.deepEqual(p.saved()[0], original);
+  const sample = p.saved().find(record => record.data.sampleTemplate === 'weekend-v1');
+  assert.equal(sample.data.members.length, 3); assert.equal(sample.data.expenses.length, 2);
+  assert.equal(sample.data.expenses.reduce((sum, expense) => sum + expense.totalCents, 0), 10000);
+  assert.equal(p.$('#group-expense-title').value, 'Coffee stop');
+  assert.equal(p.$('#group-expense-preview').disabled, false); assert.equal(p.$('#group-expense-fields').disabled, false);
+  p.submit('#group-expense-form'); assert.equal(p.$('#group-error').hidden, true, p.$('#group-error').textContent);
+  assert.match(p.$('#group-expense-summary').textContent, /13.80 USD/);
+  p.$('#group-expense-save').click();
+  assert.equal(p.saved().find(record => record.id === sample.id).data.expenses.length, 3);
+  p.dom.window.close();
+});
+
+test('sample repeat opens existing progress and cancelled replacement preserves the draft', () => {
+  const p = page(); p.$('[data-panel="groups-panel"]').click(); p.$('#group-demo').click();
+  p.submit('#group-expense-form'); p.$('#group-expense-save').click(); paidButton(p).click();
+  const sample = structuredClone(p.saved()[0]);
+  p.fill('#group-expense-title', 'Keep this'); p.window.confirm = () => false; p.$('#group-demo').click();
+  assert.equal(p.$('#group-expense-title').value, 'Keep this'); assert.deepEqual(p.saved()[0], sample);
+  p.window.confirm = () => true; p.$('#group-demo').click();
+  assert.equal(p.saved().length, 1); assert.deepEqual(p.saved()[0], sample);
+  assert.equal(p.$('#group-expense-title').value, 'Coffee stop');
+  p.dom.window.close();
+});
+
+test('a failed sample save preserves the current group and unsaved expense', () => {
+  const p = expensePage(); prepare(p);
+  const before = p.window.localStorage.getItem(groupKey), setItem = p.window.Storage.prototype.setItem;
+  p.window.Storage.prototype.setItem = () => { throw new Error('Quota exceeded'); };
+  p.$('#group-demo').click();
+  assert.equal(p.window.localStorage.getItem(groupKey), before);
+  assert.equal(p.$('#group-expense-title').value, 'Dinner'); assert.equal(p.$('#group-heading').textContent, 'Trip');
+  assert.match(p.$('#group-error').textContent, /Quota/);
+  p.window.Storage.prototype.setItem = setItem; p.dom.window.close();
+});

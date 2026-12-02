@@ -5,13 +5,14 @@ function createGroupsApp() {
   const all = selector => [...panel.querySelectorAll(selector)];
   const form = $('#group-expense-form');
   let records = [], current = null, preview = null, cleanEditor = '', stale = false, storageBroken = false, nextItem = 1;
+  let settlementPlan = null;
   const money = (cents, currency) => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(cents / 100);
-  const view = createGroupView({ panel, money, onDeactivate: deactivateMember });
+  const view = createGroupView({ panel, money, onDeactivate: deactivateMember, onPaid: confirmReimbursement, onUndo: undoReimbursement });
   for (const selector of ['#group-create-form', '#group-member-form', '#group-open-form', '#group-expense-form']) $(selector).noValidate = true;
   const message = text => { $('#group-status').textContent = text; $('#group-error').hidden = true; };
   function report(error) {
     $('#group-status').textContent = '';
-    if (error.code === 'STALE_GROUP') stale = true;
+    if (['STALE_GROUP', 'STALE_GROUP_PLAN'].includes(error.code)) stale = true;
     if (['GROUP_UNSUPPORTED_VERSION', 'GROUP_STORAGE_READ_FAILED'].includes(error.code)) storageBroken = true;
     if (error.code === 'GROUP_INVALID_DATA') {
       // A rejected form candidate does not imply that saved groups are corrupt.
@@ -30,12 +31,14 @@ function createGroupsApp() {
     const blocked = !current || stale || storageBroken;
     const active = current?.data.members.some(member => member.active);
     $('#group-create').disabled = storageBroken;
+    $('#group-demo').disabled = storageBroken;
     $('#group-member-add').disabled = blocked;
     $('#group-member-name').disabled = blocked;
     all('[data-deactivate-member]').forEach(button => { button.disabled = blocked; });
     $('#group-expense-fields').disabled = blocked || !active;
     $('#group-expense-save').disabled = blocked || !preview || preview.snapshot !== editorSnapshot();
     $('#group-expense-help').textContent = !active ? 'Add an active member before entering an expense.' : `All amounts and payer contributions use ${current.data.currency}. Include taxes in the amount or item prices.`;
+    view.renderSettlement(current, settlementPlan, { outdated: stale || storageBroken, disabled: blocked || draftDirty(), hasDraft: draftDirty() });
   }
   function clearPreview() {
     preview = null; view.renderPreview(null); availability();
@@ -107,8 +110,37 @@ function createGroupsApp() {
     if (current) addItem();
     view.renderPreview(null); syncEditor(); cleanEditor = editorSnapshot(); availability();
   }
+  $('#group-demo').onclick = () => {
+    if (!allowReplace()) return;
+    try {
+      const loaded = GroupStorage.read();
+      let sample = loaded.find(record => record.data.sampleTemplate === 'weekend-v1');
+      if (!sample) {
+        const members = ['Alice', 'Bob', 'Cara'].map(name => ({ id: `group-member-${crypto.randomUUID()}`, name, active: true }));
+        const data = { id: `group-${crypto.randomUUID()}`, name: 'Sample weekend trip', currency: 'USD', sampleTemplate: 'weekend-v1', members, expenses: [], reimbursements: [] };
+        const date = $('#group-expense-date').value || new Date().toLocaleDateString('sv-SE');
+        for (const [title, billCents, participantIds, payerId] of [
+          ['Friday dinner', 6000, [members[0].id, members[1].id], members[0].id],
+          ['Train tickets', 4000, [members[1].id, members[2].id], members[1].id]
+        ]) data.expenses.push({ ...GroupCalculations.calculateExpense(data, { id: `group-expense-${crypto.randomUUID()}`, title, mode: 'equal',
+          billCents, tipPercent: 0, participantIds, payments: [{ memberId: payerId, cents: billCents }] }), date });
+        sample = GroupStorage.save(data, undefined, null);
+      }
+      records = loaded; committed(sample); $('#group-create-details').open = false;
+      const payer = all('[data-group-payer]')[0];
+      if (payer) {
+        $('#group-expense-title').value = 'Coffee stop'; $('#group-expense-amount').value = '12'; $('#group-expense-tip').value = '15';
+        payer.checked = true;
+        all('[data-group-contribution]').find(field => field.dataset.groupContribution === payer.dataset.groupPayer).value = '13.80';
+        syncEditor(); clearPreview();
+        message('Sample ready: Coffee stop is $12 plus 15% tip ($13.80). Choose Preview expense, then Save expense. Existing sample records are preserved.');
+        $('#group-expense-preview').focus();
+      } else message('Sample group opened. Add an active member to enter another expense. Existing records are preserved.');
+    } catch (error) { report(error); }
+  };
   function selectRecord(record, keepMemberName = false) {
     current = record; stale = storageBroken = false;
+    settlementPlan = record ? GroupSettlement.create(record) : null;
     view.renderSelected(current, current ? GroupCalculations.summarize(current.data).totalExpenseCents : 0);
     view.renderGroups(records, current?.id); resetEditor(keepMemberName);
   }
@@ -129,6 +161,24 @@ function createGroupsApp() {
   }
   function writable() {
     if (!current || stale || storageBroken) throw new Error('Open or reload the group before making changes.');
+  }
+  function confirmReimbursement(plan, transferId) {
+    try {
+      writable();
+      if (draftDirty()) throw new Error('Save or clear unsaved member and expense details before recording reimbursements.');
+      committed(GroupStorage.confirmTransfer(current, plan, transferId));
+      message('Reimbursement recorded Paid and saved. Balances and suggestions have been recalculated.');
+      $('#group-settlement-heading').focus();
+    } catch (error) { report(error); }
+  }
+  function undoReimbursement(id) {
+    try {
+      writable();
+      if (draftDirty()) throw new Error('Save or clear unsaved member and expense details before undoing a reimbursement.');
+      committed(GroupStorage.undoReimbursement(current, id));
+      message('Reimbursement undone and saved. The original payment record is preserved.');
+      $('#group-settlement-heading').focus();
+    } catch (error) { report(error); }
   }
   function validForm(target) {
     if (!target.checkValidity()) { target.reportValidity(); throw new Error('Complete the required fields with valid values.'); }
@@ -218,6 +268,7 @@ function createGroupsApp() {
   };
   $('#group-expense-clear').onclick = () => { if (!expenseDirty() || confirm('Clear this unsaved expense?')) { resetEditor(true); message('Expense cleared.'); } };
   $('#group-item-add').onclick = () => { if (!stale && !storageBroken && current) addItem(); };
+  $('#group-member-name').addEventListener('input', availability);
   for (const type of ['input', 'change']) form.addEventListener(type, event => {
     const field = event.target;
     if (field.matches('[data-group-item-participant]')) {

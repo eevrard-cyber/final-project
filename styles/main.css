@@ -229,3 +229,7 @@ hr { border: 0; border-top: 1px solid #cbb99e; margin: 20px 0; }
 #group-amount-field, .group-percent-field { display: grid; gap: 8px; }
 #groups-panel, #group-expense-summary { overflow-wrap: anywhere; }
 #group-expense-summary { margin-top: 16px; padding: 12px; border-left: 3px solid #d2a34a; background: #f5eddf; }
+.group-balances { padding-left: 20px; }
+.group-balances li { margin: 8px 0; }
+.group-reimbursement-history > li { padding: 12px; border: 1px solid #cbb99e; border-radius: 6px; background: #f5eddf; }
+#group-settlement { overflow-wrap: anywhere; }
